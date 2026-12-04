@@ -11,6 +11,8 @@ export interface EventItem {
   location: string;
   capacity: number;
   remainingPlaces: number;
+  /** En centimes, 0 si l'événement est gratuit. */
+  price: number;
 }
 
 /** Inscription de l'utilisateur connecté (voir api/src/Entity/Registration.php). */
@@ -18,6 +20,7 @@ export interface Registration {
   id: number;
   /** Adresse de l'événement dans l'API, par exemple « /api/events/3 ». */
   event: string;
+  status: 'pending_payment' | 'confirmed' | 'paid';
 }
 
 /** Collection au format JSON-LD / Hydra renvoyée par API Platform. */
@@ -42,8 +45,15 @@ export class EventService {
       .pipe(map((collection) => collection.member));
   }
 
-  register(eventId: number): Observable<unknown> {
-    return this.http.post(`/api/events/${eventId}/registrations`, null);
+  register(eventId: number): Observable<Registration> {
+    return this.http.post<Registration>(`/api/events/${eventId}/registrations`, null);
+  }
+
+  /** Renvoie l'adresse de la page de paiement Stripe. */
+  checkout(registrationId: number): Observable<string> {
+    return this.http
+      .post<{ url: string }>(`/api/registrations/${registrationId}/checkout`, null)
+      .pipe(map(({ url }) => url));
   }
 
   cancel(registrationId: number): Observable<unknown> {

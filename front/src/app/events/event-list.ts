@@ -1,14 +1,42 @@
-import { DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
-import { catchError, EMPTY, finalize, forkJoin, Observable, of, switchMap, tap } from 'rxjs';
+import { Component, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
+import {
+  catchError,
+  EMPTY,
+  finalize,
+  forkJoin,
+  interval,
+  Observable,
+  of,
+  switchMap,
+  take,
+  takeWhile,
+  tap,
+} from 'rxjs';
 import { EventItem, EventService, Registration } from './event.service';
 
 @Component({
   selector: 'app-event-list',
-  imports: [DatePipe],
+  imports: [CurrencyPipe, DatePipe],
   template: `
     <h1>Événements à venir</h1>
+
+    @switch (payment()) {
+      @case ('success') {
+        <p class="notice" role="status">
+          Merci ! « Inscrit » s'affiche dès que votre paiement est confirmé.
+        </p>
+      }
+      @case ('cancelled') {
+        <p class="notice" role="status">
+          Vous n'avez pas payé. Votre place reste réservée 30 minutes : cliquez sur « Payer » pour
+          réessayer.
+        </p>
+      }
+    }
 
     @if (error()) {
       <p class="error" role="alert">{{ error() }}</p>
@@ -21,6 +49,7 @@ import { EventItem, EventService, Registration } from './event.service';
           <li class="card">
             <h2>{{ event.title }}</h2>
             <p>{{ event.startsAt | date: 'EEEE d MMMM y, HH:mm' }} · {{ event.location }}</p>
+            <p>{{ event.price === 0 ? 'Gratuit' : (event.price / 100 | currency: 'EUR') }}</p>
             <p class="muted">
               @if (event.remainingPlaces === 0) {
                 <span class="badge full">Complet</span>
@@ -29,11 +58,22 @@ import { EventItem, EventService, Registration } from './event.service';
                 {{ event.remainingPlaces === 1 ? 'place restante' : 'places restantes' }}
                 sur {{ event.capacity }}
               }
-              @if (registration) {
+              @if (registration?.status === 'pending_payment') {
+                <span class="badge pending">En attente de paiement</span>
+              } @else if (registration) {
                 <span class="badge registered">Inscrit</span>
               }
             </p>
-            @if (registration || (event.remainingPlaces > 0 && !isPast(event))) {
+            @if (registration?.status === 'pending_payment') {
+              <button type="button" [disabled]="busy()" (click)="pay(event, registration!)">
+                Payer
+              </button>
+            }
+            @if (
+              registration
+                ? registration.status !== 'paid'
+                : event.remainingPlaces > 0 && !isPast(event)
+            ) {
               <button
                 type="button"
                 [class.secondary]="registration"
@@ -54,7 +94,10 @@ import { EventItem, EventService, Registration } from './event.service';
     }
   `,
 })
-export class EventList {
+export class EventList implements OnInit {
+  /** « ?payment=... » dans l'adresse, au retour de Stripe. Sert à afficher un message, jamais à confirmer. */
+  readonly payment = input<string>();
+
   protected readonly events = signal<EventItem[] | null>(null);
   protected readonly registrations = signal<Registration[]>([]);
   protected readonly error = signal<string | null>(null);
@@ -62,18 +105,68 @@ export class EventList {
   protected readonly busy = signal(false);
 
   private readonly service = inject(EventService);
+  private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     this.load().subscribe();
   }
 
-  /** Inscrit l'utilisateur, ou annule son inscription, puis relit la liste pour afficher les vraies places. */
+  /** Stripe prévient l'API en quelques secondes : on relit la liste jusqu'à la confirmation, 20 s au plus. */
+  ngOnInit(): void {
+    if (this.payment() !== 'success') {
+      return;
+    }
+    interval(2000)
+      .pipe(
+        take(10),
+        takeWhile(() => this.registrations().some(({ status }) => status === 'pending_payment')),
+        switchMap(() => this.load()),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
+  /** Inscrit l'utilisateur (et l'envoie payer si l'événement est payant), ou annule son inscription. */
   protected toggle(event: EventItem): void {
     const registration = this.registrationFor(event);
+    this.run(
+      event,
+      registration
+        ? this.service.cancel(registration.id)
+        : this.service
+            .register(event.id)
+            .pipe(
+              switchMap((created) =>
+                created.status === 'pending_payment' ? this.goToPayment(created) : of(null),
+              ),
+            ),
+    );
+  }
+
+  protected pay(event: EventItem, registration: Registration): void {
+    this.run(event, this.goToPayment(registration));
+  }
+
+  /** Quitte le site pour la page Stripe : inutile de relire la liste ensuite. */
+  private goToPayment(registration: Registration): Observable<never> {
+    return this.service.checkout(registration.id).pipe(
+      switchMap((url) => {
+        this.document.location.href = url;
+        return EMPTY;
+      }),
+    );
+  }
+
+  /** Lance une action, affiche son erreur éventuelle, puis relit la liste pour montrer les vraies places. */
+  private run(event: EventItem, action: Observable<unknown>): void {
     this.busy.set(true);
     this.actionError.set(null);
+    // Retire « ?payment=... » : le message de retour n'est plus d'actualité.
+    this.router.navigate([], { replaceUrl: true });
 
-    (registration ? this.service.cancel(registration.id) : this.service.register(event.id))
+    action
       .pipe(
         catchError((error: HttpErrorResponse) => {
           this.actionError.set({ eventId: event.id, message: errorMessage(error) });
@@ -113,6 +206,9 @@ export class EventList {
 function errorMessage(error: HttpErrorResponse): string {
   if (error.status === 409) {
     return error.error.detail;
+  }
+  if (error.status === 503) {
+    return 'Le paiement est indisponible pour le moment. Votre place est réservée : réessayez dans quelques minutes.';
   }
   return error.status === 404
     ? "Cet événement ou cette inscription n'existe plus."

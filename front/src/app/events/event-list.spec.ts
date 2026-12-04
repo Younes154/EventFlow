@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { EventList } from './event-list';
 
-const event = (id: number, remainingPlaces: number) => ({
+const event = (id: number, remainingPlaces: number, price = 0) => ({
   id,
   title: `Événement ${id}`,
   description: null,
@@ -11,6 +11,7 @@ const event = (id: number, remainingPlaces: number) => ({
   location: 'Salle 101',
   capacity: 3,
   remainingPlaces,
+  price,
 });
 
 describe('EventList', () => {
@@ -50,6 +51,13 @@ describe('EventList', () => {
     expect(cards()[1].querySelector('button')).toBeNull();
   });
 
+  it('affiche le prix ou « Gratuit »', async () => {
+    await answerLoad([event(1, 3), event(2, 3, 1050)], []);
+
+    expect(text(cards()[0])).toContain('Gratuit');
+    expect(text(cards()[1])).toContain('10.50');
+  });
+
   it('inscrit puis annule sans recharger la page', async () => {
     await answerLoad([event(1, 3)], []);
 
@@ -62,6 +70,60 @@ describe('EventList', () => {
     http.expectOne({ method: 'DELETE', url: '/api/registrations/7' }).flush(null);
     await answerLoad([event(1, 3)], []);
     expect(text(cards()[0])).not.toContain('Inscrit');
+  });
+
+  it('demande la page de paiement pour un événement payant', async () => {
+    await answerLoad([event(1, 3, 1000)], []);
+
+    cards()[0].querySelector('button')!.click();
+    http
+      .expectOne('/api/events/1/registrations')
+      .flush({ id: 7, event: '/api/events/1', status: 'pending_payment' });
+
+    http.expectOne({ method: 'POST', url: '/api/registrations/7/checkout' });
+  });
+
+  it.each([
+    ['success', 'Merci'],
+    ['cancelled', "Vous n'avez pas payé"],
+  ])('affiche un message au retour de Stripe (%s)', async (payment, message) => {
+    fixture.componentRef.setInput('payment', payment);
+    await answerLoad([], []);
+
+    const notice = (fixture.nativeElement as HTMLElement).querySelector('[role=status]');
+    expect(notice?.textContent).toContain(message);
+  });
+
+  it('propose de payer une inscription en attente', async () => {
+    await answerLoad(
+      [event(1, 2, 1000)],
+      [{ id: 7, event: '/api/events/1', status: 'pending_payment' }],
+    );
+
+    expect(text(cards()[0])).toContain('En attente de paiement');
+    expect(text(cards()[0])).not.toContain('Inscrit');
+    expect(text(cards()[0])).toContain('Payer');
+  });
+
+  it('explique que le paiement est indisponible et permet de réessayer', async () => {
+    const pending = { id: 7, event: '/api/events/1', status: 'pending_payment' };
+    await answerLoad([event(1, 2, 1000)], [pending]);
+
+    cards()[0].querySelector('button')!.click();
+    http
+      .expectOne('/api/registrations/7/checkout')
+      .flush(null, { status: 503, statusText: 'Service Unavailable' });
+    await answerLoad([event(1, 2, 1000)], [pending]);
+
+    expect(text(cards()[0])).toContain('Le paiement est indisponible pour le moment');
+    expect(text(cards()[0])).toContain('Payer');
+  });
+
+  it('ne propose pas d’annuler une inscription payée', async () => {
+    await answerLoad([event(1, 2, 1000)], [{ id: 7, event: '/api/events/1', status: 'paid' }]);
+
+    expect(text(cards()[0])).toContain('Inscrit');
+    expect(cards()[0].querySelector('button')).toBeNull();
   });
 
   it("affiche le refus de l'API", async () => {

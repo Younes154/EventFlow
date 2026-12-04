@@ -80,7 +80,7 @@ services:
     environment:
       <<: *api-env
       SKIP_SETUP: "1"
-    command: ["php", "bin/console", "messenger:consume", "async", "-vv", "--time-limit=3600"]
+    command: ["php", "bin/console", "messenger:consume", "async", "scheduler_default", "-vv", "--time-limit=3600"]
     restart: unless-stopped
     healthcheck: # remplace celui de l'image FrankenPHP, qui vise le serveur web (absent ici)
       test: ["CMD-SHELL", "grep -q messenger:consume /proc/1/cmdline"]
@@ -114,7 +114,7 @@ services:
   stripe:
     image: stripe/stripe-cli:latest
     profiles: [stripe]
-    command: ["listen", "--forward-to", "http://api:8000/api/webhooks/stripe"]
+    command: ["listen", "--events", "checkout.session.completed", "--forward-to", "http://api:8000/api/webhooks/stripe"]
     environment:
       STRIPE_API_KEY: ${STRIPE_API_KEY:-}
     depends_on:

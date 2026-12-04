@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use App\Repository\EventRepository;
+use App\State\DeleteEventProcessor;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
@@ -27,7 +28,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
         new Get(security: "is_granted('ROLE_USER')"),
         new Post(security: "is_granted('ROLE_ADMIN')"),
         new Patch(security: "is_granted('ROLE_ADMIN')"),
-        new Delete(security: "is_granted('ROLE_ADMIN')"),
+        new Delete(security: "is_granted('ROLE_ADMIN')", processor: DeleteEventProcessor::class),
     ],
     order: ['startsAt' => 'ASC'],
 )]
@@ -58,6 +59,16 @@ class Event
     #[ORM\Column]
     #[Assert\Positive]
     private int $capacity = 50;
+
+    /** Prix en centimes, 0 pour un événement gratuit. Stripe accepte de 0,50 € à 999 999,99 €. */
+    #[ORM\Column(options: ['default' => 0])]
+    #[Assert\AtLeastOneOf(
+        constraints: [new Assert\EqualTo(0), new Assert\GreaterThanOrEqual(50)],
+        message: 'Le prix doit être de 0 (gratuit) ou d\'au moins 50 centimes.',
+        includeInternalMessages: false,
+    )]
+    #[Assert\LessThanOrEqual(99_999_999)]
+    private int $price = 0;
 
     /**
      * EXTRA_LAZY : count() lance un COUNT en SQL au lieu de charger toutes les inscriptions.
@@ -134,6 +145,18 @@ class Event
     public function setCapacity(int $capacity): static
     {
         $this->capacity = $capacity;
+
+        return $this;
+    }
+
+    public function getPrice(): int
+    {
+        return $this->price;
+    }
+
+    public function setPrice(int $price): static
+    {
+        $this->price = $price;
 
         return $this;
     }
