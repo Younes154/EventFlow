@@ -7,7 +7,9 @@ use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
+use App\Payment\Checkout;
 use App\Repository\RegistrationRepository;
+use App\State\CheckoutProcessor;
 use App\State\RegisterProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
@@ -36,6 +38,17 @@ use Symfony\Component\Serializer\Attribute\Groups;
             deserialize: false,
             processor: RegisterProcessor::class,
         ),
+        new Post(
+            uriTemplate: '/registrations/{id}/checkout',
+            requirements: ['id' => '[0-9]{1,9}'],
+            security: "is_granted('ROLE_USER')",
+            input: false,
+            output: Checkout::class,
+            read: true,
+            deserialize: false,
+            normalizationContext: [],
+            processor: CheckoutProcessor::class,
+        ),
     ],
     normalizationContext: ['groups' => ['registration:read']],
 )]
@@ -63,6 +76,10 @@ class Registration
     #[ORM\Column]
     #[Groups(['registration:read'])]
     private \DateTimeImmutable $createdAt;
+
+    /** Page de paiement Stripe ouverte pour cette inscription. */
+    #[ORM\Column(unique: true, nullable: true)]
+    private ?string $checkoutSessionId = null;
 
     public function __construct(User $user, Event $event, RegistrationStatus $status = RegistrationStatus::Confirmed)
     {
@@ -95,5 +112,17 @@ class Registration
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function getCheckoutSessionId(): ?string
+    {
+        return $this->checkoutSessionId;
+    }
+
+    public function setCheckoutSessionId(string $checkoutSessionId): static
+    {
+        $this->checkoutSessionId = $checkoutSessionId;
+
+        return $this;
     }
 }

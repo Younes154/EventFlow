@@ -4,6 +4,7 @@ namespace App\Tests\Api;
 
 use App\Entity\Event;
 use App\Entity\Registration;
+use App\Entity\RegistrationStatus;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 final class RegistrationTest extends ApiTestCase
@@ -126,17 +127,49 @@ final class RegistrationTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(422);
     }
 
+    public function testPaidRegistrationWaitsForPaymentAndTakesAPlace(): void
+    {
+        $this->createUser('alice@eventflow.test');
+        $this->createUser('bob@eventflow.test');
+        $event = $this->createEvent(capacity: 1, price: 1000);
+
+        $this->register('alice@eventflow.test', $event);
+        $this->assertJsonContains(['status' => 'pending_payment']);
+
+        $this->register('bob@eventflow.test', $event);
+        $this->assertResponseStatusCodeSame(409);
+    }
+
+    public function testCheckoutIsOnlyForOwnPendingRegistration(): void
+    {
+        $alice = $this->createUser('alice@eventflow.test');
+        $this->createUser('bob@eventflow.test');
+        $this->em->persist($pending = new Registration($alice, $this->createEvent(price: 1000), RegistrationStatus::PendingPayment));
+        $this->em->persist($confirmed = new Registration($alice, $this->createEvent()));
+        $this->em->flush();
+
+        $client = $this->createAuthenticatedClient('alice@eventflow.test');
+        $client->request('POST', '/api/registrations/'.$pending->getId().'/checkout');
+        $this->assertJsonContains(['url' => 'https://paiement.test/'.$pending->getId()]);
+        $client->request('POST', '/api/registrations/'.$confirmed->getId().'/checkout');
+        $this->assertResponseStatusCodeSame(409);
+
+        $this->createAuthenticatedClient('bob@eventflow.test')->request('POST', '/api/registrations/'.$pending->getId().'/checkout');
+        $this->assertResponseStatusCodeSame(404);
+    }
+
     private function register(string $email, Event $event): void
     {
         $this->createAuthenticatedClient($email)->request('POST', '/api/events/'.$event->getId().'/registrations');
     }
 
-    private function createEvent(int $capacity = 10, string $startsAt = '+1 week'): Event
+    private function createEvent(int $capacity = 10, string $startsAt = '+1 week', int $price = 0): Event
     {
         $event = (new Event())
             ->setTitle('Soirée test')
             ->setLocation('Salle 101')
             ->setCapacity($capacity)
+            ->setPrice($price)
             ->setStartsAt(new \DateTimeImmutable($startsAt));
         $this->em->persist($event);
         $this->em->flush();

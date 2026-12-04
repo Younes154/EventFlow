@@ -6,6 +6,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\Event;
 use App\Entity\Registration;
+use App\Entity\RegistrationStatus;
 use App\Entity\User;
 use App\Repository\RegistrationRepository;
 use Doctrine\DBAL\LockMode;
@@ -49,7 +50,9 @@ final class RegisterProcessor implements ProcessorInterface
                 throw new ConflictHttpException('Cet événement est complet.');
             }
 
-            $registration = new Registration($user, $event);
+            // Une inscription en attente de paiement occupe déjà une place.
+            $status = $event->getPrice() > 0 ? RegistrationStatus::PendingPayment : RegistrationStatus::Confirmed;
+            $registration = new Registration($user, $event, $status);
             $this->em->persist($registration);
 
             return $registration;

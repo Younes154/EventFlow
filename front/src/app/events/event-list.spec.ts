@@ -72,6 +72,28 @@ describe('EventList', () => {
     expect(text(cards()[0])).not.toContain('Inscrit');
   });
 
+  it('demande la page de paiement pour un événement payant', async () => {
+    await answerLoad([event(1, 3, 1000)], []);
+
+    cards()[0].querySelector('button')!.click();
+    http
+      .expectOne('/api/events/1/registrations')
+      .flush({ id: 7, event: '/api/events/1', status: 'pending_payment' });
+
+    http.expectOne({ method: 'POST', url: '/api/registrations/7/checkout' });
+  });
+
+  it('propose de payer une inscription en attente', async () => {
+    await answerLoad(
+      [event(1, 2, 1000)],
+      [{ id: 7, event: '/api/events/1', status: 'pending_payment' }],
+    );
+
+    expect(text(cards()[0])).toContain('En attente de paiement');
+    expect(text(cards()[0])).not.toContain('Inscrit');
+    expect(text(cards()[0])).toContain('Payer');
+  });
+
   it("affiche le refus de l'API", async () => {
     await answerLoad([event(1, 1)], []);
 

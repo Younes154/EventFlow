@@ -1,4 +1,4 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { catchError, EMPTY, finalize, forkJoin, Observable, of, switchMap, tap } from 'rxjs';
@@ -30,10 +30,17 @@ import { EventItem, EventService, Registration } from './event.service';
                 {{ event.remainingPlaces === 1 ? 'place restante' : 'places restantes' }}
                 sur {{ event.capacity }}
               }
-              @if (registration) {
+              @if (registration?.status === 'pending_payment') {
+                <span class="badge pending">En attente de paiement</span>
+              } @else if (registration) {
                 <span class="badge registered">Inscrit</span>
               }
             </p>
+            @if (registration?.status === 'pending_payment') {
+              <button type="button" [disabled]="busy()" (click)="pay(event, registration!)">
+                Payer
+              </button>
+            }
             @if (registration || (event.remainingPlaces > 0 && !isPast(event))) {
               <button
                 type="button"
@@ -63,18 +70,49 @@ export class EventList {
   protected readonly busy = signal(false);
 
   private readonly service = inject(EventService);
+  private readonly document = inject(DOCUMENT);
 
   constructor() {
     this.load().subscribe();
   }
 
-  /** Inscrit l'utilisateur, ou annule son inscription, puis relit la liste pour afficher les vraies places. */
+  /** Inscrit l'utilisateur (et l'envoie payer si l'événement est payant), ou annule son inscription. */
   protected toggle(event: EventItem): void {
     const registration = this.registrationFor(event);
+    this.run(
+      event,
+      registration
+        ? this.service.cancel(registration.id)
+        : this.service
+            .register(event.id)
+            .pipe(
+              switchMap((created) =>
+                created.status === 'pending_payment' ? this.goToPayment(created) : of(null),
+              ),
+            ),
+    );
+  }
+
+  protected pay(event: EventItem, registration: Registration): void {
+    this.run(event, this.goToPayment(registration));
+  }
+
+  /** Quitte le site pour la page Stripe : inutile de relire la liste ensuite. */
+  private goToPayment(registration: Registration): Observable<never> {
+    return this.service.checkout(registration.id).pipe(
+      switchMap((url) => {
+        this.document.location.href = url;
+        return EMPTY;
+      }),
+    );
+  }
+
+  /** Lance une action, affiche son erreur éventuelle, puis relit la liste pour montrer les vraies places. */
+  private run(event: EventItem, action: Observable<unknown>): void {
     this.busy.set(true);
     this.actionError.set(null);
 
-    (registration ? this.service.cancel(registration.id) : this.service.register(event.id))
+    action
       .pipe(
         catchError((error: HttpErrorResponse) => {
           this.actionError.set({ eventId: event.id, message: errorMessage(error) });
