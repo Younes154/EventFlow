@@ -7,6 +7,7 @@ use ApiPlatform\Test\Client;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
+use Symfony\Component\Messenger\Envelope;
 
 /**
  * Base commune des tests d'API : base SQLite remise à zéro avant chaque test
@@ -36,6 +37,15 @@ abstract class ApiTestCase extends BaseApiTestCase
         $this->em->flush();
 
         return $user;
+    }
+
+    /** @return list<object> messages déposés dans la file « async » par la dernière requête */
+    protected function getQueuedMessages(): array
+    {
+        return array_map(
+            static fn (Envelope $envelope): object => $envelope->getMessage(),
+            self::getContainer()->get('messenger.transport.async')->getSent(),
+        );
     }
 
     /** Se connecte via la vraie route /api/login et renvoie un client qui envoie le JWT. */

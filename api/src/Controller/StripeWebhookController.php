@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
+use App\Message\GenerateTicket;
 use App\Repository\RegistrationRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -17,6 +18,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -30,6 +32,7 @@ final class StripeWebhookController
         private readonly RegistrationRepository $registrations,
         private readonly EntityManagerInterface $em,
         private readonly LoggerInterface $logger,
+        private readonly MessageBusInterface $bus,
     ) {
     }
 
@@ -42,11 +45,14 @@ final class StripeWebhookController
             /** @var Session $session */
             $session = $event->data->object;
             // Tout ou rien : si la confirmation échoue, l'événement n'est pas noté et Stripe le renverra.
-            $this->em->wrapInTransaction(function () use ($event, $session): void {
-                if ($this->isFirstTime($event)) {
-                    $this->confirm($session);
-                }
-            });
+            $registration = $this->em->wrapInTransaction(
+                fn (): ?Registration => $this->isFirstTime($event) ? $this->confirm($session) : null,
+            );
+
+            // Le billet part en asynchrone : Stripe attend une réponse rapide.
+            if (null !== $registration) {
+                $this->bus->dispatch(new GenerateTicket($registration->getId()));
+            }
         }
 
         return new Response(status: Response::HTTP_NO_CONTENT);
@@ -76,16 +82,15 @@ final class StripeWebhookController
         );
     }
 
-    private function confirm(Session $session): void
+    private function confirm(Session $session): ?Registration
     {
         $registration = $this->registrations->findOneBy(['checkoutSessionId' => $session->id]);
         if (!$registration instanceof Registration || Session::PAYMENT_STATUS_UNPAID === $session->payment_status) {
             $this->logger->warning('Paiement Stripe sans inscription à confirmer.', ['session' => $session->id]);
 
-            return;
+            return null;
         }
 
-        $registration->setStatus(RegistrationStatus::Paid);
-        $this->em->flush();
+        return $registration->setStatus(RegistrationStatus::Paid);
     }
 }

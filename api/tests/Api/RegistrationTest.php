@@ -5,6 +5,7 @@ namespace App\Tests\Api;
 use App\Entity\Event;
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
+use App\Message\GenerateTicket;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 final class RegistrationTest extends ApiTestCase
@@ -31,6 +32,7 @@ final class RegistrationTest extends ApiTestCase
 
         $this->assertResponseStatusCodeSame(201);
         $this->assertJsonContains(['event' => '/api/events/'.$event->getId(), 'status' => 'confirmed']);
+        $this->assertEquals([new GenerateTicket($this->em->getRepository(Registration::class)->findOneBy([])->getId())], $this->getQueuedMessages());
     }
 
     public function testRegistrationIsRefusedWhenEventIsFull(): void
@@ -135,6 +137,7 @@ final class RegistrationTest extends ApiTestCase
 
         $this->register('alice@eventflow.test', $event);
         $this->assertJsonContains(['status' => 'pending_payment']);
+        $this->assertSame([], $this->getQueuedMessages());
 
         $this->register('bob@eventflow.test', $event);
         $this->assertResponseStatusCodeSame(409);
