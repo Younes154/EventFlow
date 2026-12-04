@@ -9,6 +9,8 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use App\Repository\EventRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -55,6 +57,19 @@ class Event
     #[ORM\Column]
     #[Assert\Positive]
     private int $capacity = 50;
+
+    /**
+     * EXTRA_LAZY : count() lance un COUNT en SQL au lieu de charger toutes les inscriptions.
+     *
+     * @var Collection<int, Registration>
+     */
+    #[ORM\OneToMany(targetEntity: Registration::class, mappedBy: 'event', fetch: 'EXTRA_LAZY')]
+    private Collection $registrations;
+
+    public function __construct()
+    {
+        $this->registrations = new ArrayCollection();
+    }
 
     public function getId(): ?int
     {
@@ -119,5 +134,11 @@ class Event
         $this->capacity = $capacity;
 
         return $this;
+    }
+
+    /** Calculé à chaque lecture : toujours juste, au prix d'une requête COUNT par événement affiché. */
+    public function getRemainingPlaces(): int
+    {
+        return max(0, $this->capacity - $this->registrations->count());
     }
 }

@@ -67,6 +67,20 @@ final class RegistrationTest extends ApiTestCase
         $this->assertJsonContains(['detail' => 'Cet événement est déjà passé.']);
     }
 
+    public function testEventsExposeRemainingPlaces(): void
+    {
+        $event = $this->createEvent(capacity: 3);
+        $this->em->persist(new Registration($this->createUser('alice@eventflow.test'), $event));
+        $this->em->flush();
+        $client = $this->createAuthenticatedClient('alice@eventflow.test');
+
+        $client->request('GET', '/api/events');
+        $this->assertJsonContains(['member' => [['remainingPlaces' => 2]]]);
+
+        $client->request('GET', '/api/events/'.$event->getId());
+        $this->assertJsonContains(['remainingPlaces' => 2]);
+    }
+
     private function register(string $email, Event $event): void
     {
         $this->createAuthenticatedClient($email)->request('POST', '/api/events/'.$event->getId().'/registrations');
