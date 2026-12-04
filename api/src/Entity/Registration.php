@@ -23,8 +23,8 @@ use Symfony\Component\Serializer\Attribute\Groups;
     operations: [
         // Chacun ne voit et n'annule que ses inscriptions : voir OwnRegistrationsExtension.
         new GetCollection(security: "is_granted('ROLE_USER')", paginationEnabled: false),
-        new Get(security: "is_granted('ROLE_USER')"),
-        new Delete(security: "is_granted('ROLE_USER')"),
+        new Get(security: "is_granted('ROLE_USER')", requirements: ['id' => '[0-9]{1,9}']),
+        new Delete(security: "is_granted('ROLE_USER')", requirements: ['id' => '[0-9]{1,9}']),
         // Aucun contenu à envoyer : l'événement vient de l'URL et l'utilisateur du JWT.
         new Post(
             uriTemplate: '/events/{eventId}/registrations',

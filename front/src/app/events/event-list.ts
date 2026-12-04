@@ -33,7 +33,7 @@ import { EventItem, EventService, Registration } from './event.service';
                 <span class="badge registered">Inscrit</span>
               }
             </p>
-            @if (registration || event.remainingPlaces > 0) {
+            @if (registration || (event.remainingPlaces > 0 && !isPast(event))) {
               <button
                 type="button"
                 [class.secondary]="registration"
@@ -85,6 +85,10 @@ export class EventList {
       .subscribe();
   }
 
+  protected isPast(event: EventItem): boolean {
+    return new Date(event.startsAt) <= new Date();
+  }
+
   protected registrationFor(event: EventItem): Registration | undefined {
     return this.registrations().find(
       (registration) => registration.event === `/api/events/${event.id}`,
@@ -105,8 +109,12 @@ export class EventList {
   }
 }
 
-/** Les refus (4xx) portent un message écrit pour l'utilisateur ; une panne, non. */
+/** Un refus (409) porte un message écrit pour l'utilisateur ; les autres erreurs, non. */
 function errorMessage(error: HttpErrorResponse): string {
-  const refused = error.status >= 400 && error.status < 500;
-  return (refused && error.error?.detail) || 'Une erreur est survenue. Réessayez plus tard.';
+  if (error.status === 409) {
+    return error.error.detail;
+  }
+  return error.status === 404
+    ? "Cet événement ou cette inscription n'existe plus."
+    : 'Une erreur est survenue. Réessayez plus tard.';
 }

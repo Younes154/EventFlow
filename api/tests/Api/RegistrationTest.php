@@ -111,6 +111,21 @@ final class RegistrationTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(201);
     }
 
+    public function testCapacityCannotGoBelowRegistrations(): void
+    {
+        $event = $this->createEvent(capacity: 2);
+        $this->em->persist(new Registration($this->createUser('alice@eventflow.test'), $event));
+        $this->em->persist(new Registration($this->createUser('bob@eventflow.test'), $event));
+        $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);
+
+        $this->createAuthenticatedClient('admin@eventflow.test')->request('PATCH', '/api/events/'.$event->getId(), [
+            'json' => ['capacity' => 1],
+            'headers' => ['Content-Type' => 'application/merge-patch+json'],
+        ]);
+
+        $this->assertResponseStatusCodeSame(422);
+    }
+
     private function register(string $email, Event $event): void
     {
         $this->createAuthenticatedClient($email)->request('POST', '/api/events/'.$event->getId().'/registrations');
