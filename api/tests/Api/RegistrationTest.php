@@ -161,6 +161,26 @@ final class RegistrationTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(404);
     }
 
+    public function testTicketCanOnlyBeDownloadedByItsOwner(): void
+    {
+        $alice = $this->createUser('alice@eventflow.test');
+        $this->createUser('bob@eventflow.test');
+        $this->em->persist($confirmed = new Registration($alice, $this->createEvent()));
+        $this->em->persist($pending = new Registration($alice, $this->createEvent(price: 1000), RegistrationStatus::PendingPayment));
+        $this->em->flush();
+
+        static::createClient()->request('GET', '/api/registrations/'.$confirmed->getId().'/ticket');
+        $this->assertResponseStatusCodeSame(401);
+
+        $this->createAuthenticatedClient('bob@eventflow.test')->request('GET', '/api/registrations/'.$confirmed->getId().'/ticket');
+        $this->assertResponseStatusCodeSame(403);
+
+        $client = $this->createAuthenticatedClient('alice@eventflow.test');
+        $this->assertStringStartsWith('%PDF', $client->request('GET', '/api/registrations/'.$confirmed->getId().'/ticket')->getContent());
+        $client->request('GET', '/api/registrations/'.$pending->getId().'/ticket');
+        $this->assertResponseStatusCodeSame(409);
+    }
+
     private function register(string $email, Event $event): void
     {
         $this->createAuthenticatedClient($email)->request('POST', '/api/events/'.$event->getId().'/registrations');

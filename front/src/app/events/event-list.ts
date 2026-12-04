@@ -68,6 +68,10 @@ import { EventItem, EventService, Registration } from './event.service';
               <button type="button" [disabled]="busy()" (click)="pay(event, registration!)">
                 Payer
               </button>
+            } @else if (registration) {
+              <button type="button" [disabled]="busy()" (click)="download(event, registration)">
+                Mon billet
+              </button>
             }
             @if (
               registration
@@ -147,6 +151,18 @@ export class EventList implements OnInit {
 
   protected pay(event: EventItem, registration: Registration): void {
     this.run(event, this.goToPayment(registration));
+  }
+
+  protected download(event: EventItem, registration: Registration): void {
+    this.run(event, this.service.ticket(registration.id).pipe(tap((pdf) => this.save(pdf))));
+  }
+
+  private save(pdf: Blob): void {
+    const link = this.document.createElement('a');
+    link.href = URL.createObjectURL(pdf);
+    link.download = 'billet.pdf';
+    link.click();
+    URL.revokeObjectURL(link.href);
   }
 
   /** Quitte le site pour la page Stripe : inutile de relire la liste ensuite. */

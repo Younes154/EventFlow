@@ -56,6 +56,11 @@ export class EventService {
       .pipe(map(({ url }) => url));
   }
 
+  /** Billet PDF. Passe par HttpClient et non par un lien, car l'API attend le JWT. */
+  ticket(registrationId: number): Observable<Blob> {
+    return this.http.get(`/api/registrations/${registrationId}/ticket`, { responseType: 'blob' });
+  }
+
   cancel(registrationId: number): Observable<unknown> {
     return this.http.delete(`/api/registrations/${registrationId}`);
   }
