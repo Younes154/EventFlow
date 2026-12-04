@@ -6,6 +6,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
+use App\Payment\PaymentGateway;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -17,8 +18,10 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  */
 final class CancelProcessor implements ProcessorInterface
 {
-    public function __construct(private readonly EntityManagerInterface $em)
-    {
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly PaymentGateway $gateway,
+    ) {
     }
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): void
@@ -29,6 +32,11 @@ final class CancelProcessor implements ProcessorInterface
 
             if (RegistrationStatus::Paid === $data->getStatus()) {
                 throw new ConflictHttpException('Une inscription payée ne peut pas être annulée.');
+            }
+
+            // Ferme d'abord la page Stripe : sinon on pourrait encore payer une place annulée.
+            if (RegistrationStatus::PendingPayment === $data->getStatus() && !$this->gateway->closeCheckout($data)) {
+                throw new ConflictHttpException('Votre paiement est déjà reçu, il est en cours de confirmation.');
             }
 
             $this->em->remove($data);

@@ -11,4 +11,9 @@ final class FakePaymentGateway implements PaymentGateway
     {
         return 'https://paiement.test/'.$registration->getId();
     }
+
+    public function closeCheckout(Registration $registration): bool
+    {
+        return 'cs_already_paid' !== $registration->getCheckoutSessionId();
+    }
 }

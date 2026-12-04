@@ -32,7 +32,8 @@ import { EventItem, EventService, Registration } from './event.service';
       }
       @case ('cancelled') {
         <p class="notice" role="status">
-          Vous n'avez pas payé. Votre place reste réservée : cliquez sur « Payer » pour réessayer.
+          Vous n'avez pas payé. Votre place reste réservée 30 minutes : cliquez sur « Payer » pour
+          réessayer.
         </p>
       }
     }
