@@ -3,6 +3,7 @@
 namespace App\Tests\Api;
 
 use App\Entity\Event;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Test d'exemple : à imiter pour vos propres fonctionnalités
@@ -60,6 +61,22 @@ final class EventTest extends ApiTestCase
         $client->request('GET', $id);
 
         $this->assertJsonContains(['startsAt' => '2030-01-01T19:00:00+00:00']);
+    }
+
+    #[TestWith([0, 201])]
+    #[TestWith([50, 201])]
+    #[TestWith([49, 422])]
+    #[TestWith([-100, 422])]
+    public function testPriceIsFreeOrAtLeastFiftyCents(int $price, int $expectedStatus): void
+    {
+        $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);
+
+        $this->createAuthenticatedClient('admin@eventflow.test')->request('POST', '/api/events', [
+            'json' => ['title' => 'Concert', 'location' => 'Amphi', 'capacity' => 5, 'startsAt' => '2030-01-01T20:00:00+01:00', 'price' => $price],
+            'headers' => ['Content-Type' => 'application/ld+json'],
+        ]);
+
+        $this->assertResponseStatusCodeSame($expectedStatus);
     }
 
     public function testSimpleUserCannotCreateEvent(): void

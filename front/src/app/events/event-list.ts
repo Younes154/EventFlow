@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { catchError, EMPTY, finalize, forkJoin, Observable, of, switchMap, tap } from 'rxjs';
@@ -6,7 +6,7 @@ import { EventItem, EventService, Registration } from './event.service';
 
 @Component({
   selector: 'app-event-list',
-  imports: [DatePipe],
+  imports: [CurrencyPipe, DatePipe],
   template: `
     <h1>Événements à venir</h1>
 
@@ -21,6 +21,7 @@ import { EventItem, EventService, Registration } from './event.service';
           <li class="card">
             <h2>{{ event.title }}</h2>
             <p>{{ event.startsAt | date: 'EEEE d MMMM y, HH:mm' }} · {{ event.location }}</p>
+            <p>{{ event.price === 0 ? 'Gratuit' : (event.price / 100 | currency: 'EUR') }}</p>
             <p class="muted">
               @if (event.remainingPlaces === 0) {
                 <span class="badge full">Complet</span>

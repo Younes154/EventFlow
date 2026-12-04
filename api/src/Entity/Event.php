@@ -59,6 +59,15 @@ class Event
     #[Assert\Positive]
     private int $capacity = 50;
 
+    /** Prix en centimes, 0 pour un événement gratuit. Stripe refuse les paiements de moins de 0,50 €. */
+    #[ORM\Column(options: ['default' => 0])]
+    #[Assert\AtLeastOneOf(
+        constraints: [new Assert\EqualTo(0), new Assert\GreaterThanOrEqual(50)],
+        message: 'Le prix doit être de 0 (gratuit) ou d\'au moins 50 centimes.',
+        includeInternalMessages: false,
+    )]
+    private int $price = 0;
+
     /**
      * EXTRA_LAZY : count() lance un COUNT en SQL au lieu de charger toutes les inscriptions.
      *
@@ -134,6 +143,18 @@ class Event
     public function setCapacity(int $capacity): static
     {
         $this->capacity = $capacity;
+
+        return $this;
+    }
+
+    public function getPrice(): int
+    {
+        return $this->price;
+    }
+
+    public function setPrice(int $price): static
+    {
+        $this->price = $price;
 
         return $this;
     }

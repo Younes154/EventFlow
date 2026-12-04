@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { EventList } from './event-list';
 
-const event = (id: number, remainingPlaces: number) => ({
+const event = (id: number, remainingPlaces: number, price = 0) => ({
   id,
   title: `Événement ${id}`,
   description: null,
@@ -11,6 +11,7 @@ const event = (id: number, remainingPlaces: number) => ({
   location: 'Salle 101',
   capacity: 3,
   remainingPlaces,
+  price,
 });
 
 describe('EventList', () => {
@@ -48,6 +49,13 @@ describe('EventList', () => {
     expect(text(cards()[1])).toContain('Complet');
     expect(text(cards()[1])).not.toContain('Inscrit');
     expect(cards()[1].querySelector('button')).toBeNull();
+  });
+
+  it('affiche le prix ou « Gratuit »', async () => {
+    await answerLoad([event(1, 3), event(2, 3, 1050)], []);
+
+    expect(text(cards()[0])).toContain('Gratuit');
+    expect(text(cards()[1])).toContain('10.50');
   });
 
   it('inscrit puis annule sans recharger la page', async () => {

@@ -11,6 +11,8 @@ export interface EventItem {
   location: string;
   capacity: number;
   remainingPlaces: number;
+  /** En centimes, 0 si l'événement est gratuit. */
+  price: number;
 }
 
 /** Inscription de l'utilisateur connecté (voir api/src/Entity/Registration.php). */
