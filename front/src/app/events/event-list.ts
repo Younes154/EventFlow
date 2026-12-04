@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
-import { EventItem, EventService } from './event.service';
+import { forkJoin } from 'rxjs';
+import { EventItem, EventService, Registration } from './event.service';
 
 @Component({
   selector: 'app-event-list',
@@ -18,8 +19,18 @@ import { EventItem, EventService } from './event.service';
           <li class="card">
             <h2>{{ event.title }}</h2>
             <p>{{ event.startsAt | date: 'EEEE d MMMM y, HH:mm' }} · {{ event.location }}</p>
-            <p class="muted">Jauge : {{ event.capacity }} places</p>
-            <!-- Ticket 1 : bouton « S'inscrire » + places restantes -->
+            <p class="muted">
+              @if (event.remainingPlaces === 0) {
+                <span class="badge full">Complet</span>
+              } @else {
+                {{ event.remainingPlaces }}
+                {{ event.remainingPlaces === 1 ? 'place restante' : 'places restantes' }}
+                sur {{ event.capacity }}
+              }
+              @if (registrationFor(event)) {
+                <span class="badge registered">Inscrit</span>
+              }
+            </p>
           </li>
         } @empty {
           <li>Aucun événement pour le moment.</li>
@@ -30,15 +41,24 @@ import { EventItem, EventService } from './event.service';
 })
 export class EventList {
   protected readonly events = signal<EventItem[] | null>(null);
+  protected readonly registrations = signal<Registration[]>([]);
   protected readonly error = signal<string | null>(null);
 
   constructor() {
-    inject(EventService)
-      .list()
-      .subscribe({
-        next: (events) => this.events.set(events),
-        error: () =>
-          this.error.set("Impossible de charger les événements. L'API est-elle démarrée ?"),
-      });
+    const service = inject(EventService);
+    forkJoin([service.list(), service.myRegistrations()]).subscribe({
+      next: ([events, registrations]) => {
+        this.events.set(events);
+        this.registrations.set(registrations);
+      },
+      error: () =>
+        this.error.set("Impossible de charger les événements. L'API est-elle démarrée ?"),
+    });
+  }
+
+  protected registrationFor(event: EventItem): Registration | undefined {
+    return this.registrations().find(
+      (registration) => registration.event === `/api/events/${event.id}`,
+    );
   }
 }
