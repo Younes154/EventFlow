@@ -41,4 +41,12 @@ export class EventService {
       .get<HydraCollection<Registration>>('/api/registrations')
       .pipe(map((collection) => collection.member));
   }
+
+  register(eventId: number): Observable<unknown> {
+    return this.http.post(`/api/events/${eventId}/registrations`, null);
+  }
+
+  cancel(registrationId: number): Observable<unknown> {
+    return this.http.delete(`/api/registrations/${registrationId}`);
+  }
 }

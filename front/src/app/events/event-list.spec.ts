@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { EventList } from './event-list';
 
 const event = (id: number, remainingPlaces: number) => ({
@@ -14,24 +14,67 @@ const event = (id: number, remainingPlaces: number) => ({
 });
 
 describe('EventList', () => {
-  it('affiche les places restantes, « Complet » et « Inscrit »', async () => {
+  let fixture: ComponentFixture<EventList>;
+  let http: HttpTestingController;
+
+  /** Répond aux deux lectures que fait la page : événements et inscriptions. */
+  async function answerLoad(events: unknown[], registrations: unknown[]): Promise<void> {
+    http.expectOne('/api/events').flush({ member: events });
+    http.expectOne('/api/registrations').flush({ member: registrations });
+    await fixture.whenStable();
+  }
+
+  function cards(): HTMLElement[] {
+    return [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.card')];
+  }
+
+  function text(card: HTMLElement): string {
+    return card.textContent?.replace(/\s+/g, ' ') ?? '';
+  }
+
+  beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
-    const fixture = TestBed.createComponent(EventList);
-    const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/events').flush({ member: [event(1, 2), event(2, 0)], totalItems: 2 });
-    http
-      .expectOne('/api/registrations')
-      .flush({ member: [{ id: 7, event: '/api/events/1' }], totalItems: 1 });
-    await fixture.whenStable();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(EventList);
+  });
 
-    const cards = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.card')].map(
-      (card) => card.textContent?.replace(/\s+/g, ' '),
+  it('affiche les places restantes, « Complet » et « Inscrit »', async () => {
+    await answerLoad([event(1, 2), event(2, 0)], [{ id: 7, event: '/api/events/1' }]);
+
+    expect(text(cards()[0])).toContain('2 places restantes sur 3');
+    expect(text(cards()[0])).toContain('Inscrit');
+    expect(text(cards()[1])).toContain('Complet');
+    expect(text(cards()[1])).not.toContain('Inscrit');
+    expect(cards()[1].querySelector('button')).toBeNull();
+  });
+
+  it('inscrit puis annule sans recharger la page', async () => {
+    await answerLoad([event(1, 3)], []);
+
+    cards()[0].querySelector('button')!.click();
+    http.expectOne({ method: 'POST', url: '/api/events/1/registrations' }).flush({});
+    await answerLoad([event(1, 2)], [{ id: 7, event: '/api/events/1' }]);
+    expect(text(cards()[0])).toContain('2 places restantes sur 3 Inscrit');
+
+    cards()[0].querySelector('button')!.click();
+    http.expectOne({ method: 'DELETE', url: '/api/registrations/7' }).flush(null);
+    await answerLoad([event(1, 3)], []);
+    expect(text(cards()[0])).not.toContain('Inscrit');
+  });
+
+  it("affiche le refus de l'API", async () => {
+    await answerLoad([event(1, 1)], []);
+
+    cards()[0].querySelector('button')!.click();
+    http
+      .expectOne('/api/events/1/registrations')
+      .flush({ detail: 'Cet événement est complet.' }, { status: 409, statusText: 'Conflict' });
+    await answerLoad([event(1, 0)], []);
+
+    expect(cards()[0].querySelector('[role=alert]')?.textContent).toBe(
+      'Cet événement est complet.',
     );
-    expect(cards[0]).toContain('2 places restantes sur 3');
-    expect(cards[0]).toContain('Inscrit');
-    expect(cards[1]).toContain('Complet');
-    expect(cards[1]).not.toContain('Inscrit');
   });
 });

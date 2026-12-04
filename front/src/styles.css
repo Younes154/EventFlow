@@ -80,6 +80,12 @@ button {
   cursor: pointer;
 }
 
+button.secondary {
+  background: #fff;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+
 button:disabled {
   opacity: 0.6;
 }

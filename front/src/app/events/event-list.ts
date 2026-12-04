@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { catchError, EMPTY, finalize, forkJoin, Observable, of, switchMap, tap } from 'rxjs';
 import { EventItem, EventService, Registration } from './event.service';
 
 @Component({
@@ -16,6 +17,7 @@ import { EventItem, EventService, Registration } from './event.service';
     } @else {
       <ul class="cards">
         @for (event of events(); track event.id) {
+          @let registration = registrationFor(event);
           <li class="card">
             <h2>{{ event.title }}</h2>
             <p>{{ event.startsAt | date: 'EEEE d MMMM y, HH:mm' }} · {{ event.location }}</p>
@@ -27,10 +29,23 @@ import { EventItem, EventService, Registration } from './event.service';
                 {{ event.remainingPlaces === 1 ? 'place restante' : 'places restantes' }}
                 sur {{ event.capacity }}
               }
-              @if (registrationFor(event)) {
+              @if (registration) {
                 <span class="badge registered">Inscrit</span>
               }
             </p>
+            @if (registration || event.remainingPlaces > 0) {
+              <button
+                type="button"
+                [class.secondary]="registration"
+                [disabled]="busy()"
+                (click)="toggle(event)"
+              >
+                {{ registration ? 'Annuler' : "S'inscrire" }}
+              </button>
+            }
+            @if (actionError()?.eventId === event.id) {
+              <p class="error" role="alert">{{ actionError()?.message }}</p>
+            }
           </li>
         } @empty {
           <li>Aucun événement pour le moment.</li>
@@ -43,17 +58,31 @@ export class EventList {
   protected readonly events = signal<EventItem[] | null>(null);
   protected readonly registrations = signal<Registration[]>([]);
   protected readonly error = signal<string | null>(null);
+  protected readonly actionError = signal<{ eventId: number; message: string } | null>(null);
+  protected readonly busy = signal(false);
+
+  private readonly service = inject(EventService);
 
   constructor() {
-    const service = inject(EventService);
-    forkJoin([service.list(), service.myRegistrations()]).subscribe({
-      next: ([events, registrations]) => {
-        this.events.set(events);
-        this.registrations.set(registrations);
-      },
-      error: () =>
-        this.error.set("Impossible de charger les événements. L'API est-elle démarrée ?"),
-    });
+    this.load().subscribe();
+  }
+
+  /** Inscrit l'utilisateur, ou annule son inscription, puis relit la liste pour afficher les vraies places. */
+  protected toggle(event: EventItem): void {
+    const registration = this.registrationFor(event);
+    this.busy.set(true);
+    this.actionError.set(null);
+
+    (registration ? this.service.cancel(registration.id) : this.service.register(event.id))
+      .pipe(
+        catchError((error: HttpErrorResponse) => {
+          this.actionError.set({ eventId: event.id, message: errorMessage(error) });
+          return of(null);
+        }),
+        switchMap(() => this.load()),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe();
   }
 
   protected registrationFor(event: EventItem): Registration | undefined {
@@ -61,4 +90,23 @@ export class EventList {
       (registration) => registration.event === `/api/events/${event.id}`,
     );
   }
+
+  private load(): Observable<unknown> {
+    return forkJoin([this.service.list(), this.service.myRegistrations()]).pipe(
+      tap(([events, registrations]) => {
+        this.events.set(events);
+        this.registrations.set(registrations);
+      }),
+      catchError(() => {
+        this.error.set("Impossible de charger les événements. L'API est-elle démarrée ?");
+        return EMPTY;
+      }),
+    );
+  }
+}
+
+/** Les refus (4xx) portent un message écrit pour l'utilisateur ; une panne, non. */
+function errorMessage(error: HttpErrorResponse): string {
+  const refused = error.status >= 400 && error.status < 500;
+  return (refused && error.error?.detail) || 'Une erreur est survenue. Réessayez plus tard.';
 }
