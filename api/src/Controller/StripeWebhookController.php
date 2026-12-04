@@ -4,8 +4,8 @@ namespace App\Controller;
 
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
-use App\Message\GenerateTicket;
 use App\Repository\RegistrationRepository;
+use App\Ticket\TicketQueue;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Stripe\Checkout\Session;
@@ -18,7 +18,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -32,7 +31,7 @@ final class StripeWebhookController
         private readonly RegistrationRepository $registrations,
         private readonly EntityManagerInterface $em,
         private readonly LoggerInterface $logger,
-        private readonly MessageBusInterface $bus,
+        private readonly TicketQueue $ticketQueue,
     ) {
     }
 
@@ -51,7 +50,7 @@ final class StripeWebhookController
 
             // Le billet part en asynchrone : Stripe attend une réponse rapide.
             if (null !== $registration) {
-                $this->bus->dispatch(new GenerateTicket($registration->getId()));
+                $this->ticketQueue->add($registration);
             }
         }
 

@@ -8,14 +8,13 @@ use App\Entity\Event;
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
 use App\Entity\User;
-use App\Message\GenerateTicket;
 use App\Repository\RegistrationRepository;
+use App\Ticket\TicketQueue;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Inscrit l'utilisateur connecté à un événement.
@@ -28,7 +27,7 @@ final class RegisterProcessor implements ProcessorInterface
         private readonly EntityManagerInterface $em,
         private readonly RegistrationRepository $registrations,
         private readonly Security $security,
-        private readonly MessageBusInterface $bus,
+        private readonly TicketQueue $ticketQueue,
     ) {
     }
 
@@ -63,7 +62,7 @@ final class RegisterProcessor implements ProcessorInterface
 
         // Après la transaction : le worker ne doit pas chercher une inscription pas encore enregistrée.
         if (RegistrationStatus::Confirmed === $registration->getStatus()) {
-            $this->bus->dispatch(new GenerateTicket($registration->getId()));
+            $this->ticketQueue->add($registration);
         }
 
         return $registration;
