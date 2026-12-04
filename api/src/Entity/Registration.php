@@ -86,6 +86,10 @@ class Registration
     #[ORM\Column(length: 32, unique: true, nullable: true)]
     private ?string $ticketCode = null;
 
+    /** Date d'envoi du billet par mail. Null tant qu'il n'est pas parti. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $ticketSentAt = null;
+
     public function __construct(User $user, Event $event, RegistrationStatus $status = RegistrationStatus::Confirmed)
     {
         $this->user = $user;
@@ -145,5 +149,15 @@ class Registration
     public function getTicketCode(): ?string
     {
         return $this->ticketCode;
+    }
+
+    public function isTicketSent(): bool
+    {
+        return null !== $this->ticketSentAt;
+    }
+
+    public function markTicketAsSent(): void
+    {
+        $this->ticketSentAt = new \DateTimeImmutable();
     }
 }

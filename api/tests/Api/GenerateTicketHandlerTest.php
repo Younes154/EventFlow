@@ -17,6 +17,7 @@ final class GenerateTicketHandlerTest extends ApiTestCase
         $this->em->flush();
 
         $this->handle($registration->getId());
+        $this->handle($registration->getId()); // Message reçu deux fois : un seul mail.
 
         $this->assertEmailCount(1);
         $email = $this->getMailerMessage();
