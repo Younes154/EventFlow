@@ -53,6 +53,7 @@ class Event
 
     #[ORM\Column(length: 255)]
     #[Assert\NotBlank]
+    #[Assert\Length(max: 255)]
     private string $location = '';
 
     /** Nombre maximum de participants (la « jauge »). */

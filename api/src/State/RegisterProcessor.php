@@ -9,6 +9,7 @@ use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
 use App\Entity\User;
 use App\Repository\RegistrationRepository;
+use App\Ticket\TicketQueue;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -26,6 +27,7 @@ final class RegisterProcessor implements ProcessorInterface
         private readonly EntityManagerInterface $em,
         private readonly RegistrationRepository $registrations,
         private readonly Security $security,
+        private readonly TicketQueue $ticketQueue,
     ) {
     }
 
@@ -34,7 +36,7 @@ final class RegisterProcessor implements ProcessorInterface
         /** @var User $user */
         $user = $this->security->getUser();
 
-        return $this->em->wrapInTransaction(function () use ($user, $uriVariables): Registration {
+        $registration = $this->em->wrapInTransaction(function () use ($user, $uriVariables): Registration {
             // SELECT ... FOR UPDATE : les inscriptions au même événement passent une par une.
             // Sans ce verrou, deux requêtes pourraient compter la même dernière place libre.
             $event = $this->em->find(Event::class, $uriVariables['eventId'], LockMode::PESSIMISTIC_WRITE)
@@ -57,5 +59,12 @@ final class RegisterProcessor implements ProcessorInterface
 
             return $registration;
         });
+
+        // Après la transaction : le worker ne doit pas chercher une inscription pas encore enregistrée.
+        if (RegistrationStatus::Confirmed === $registration->getStatus()) {
+            $this->ticketQueue->add($registration);
+        }
+
+        return $registration;
     }
 }

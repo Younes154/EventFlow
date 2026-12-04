@@ -29,6 +29,12 @@ describe('EventList', () => {
     return [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.card')];
   }
 
+  function button(card: HTMLElement, label: string): HTMLButtonElement | undefined {
+    return [...card.querySelectorAll('button')].find(
+      (element) => element.textContent?.trim() === label,
+    );
+  }
+
   function text(card: HTMLElement): string {
     return card.textContent?.replace(/\s+/g, ' ') ?? '';
   }
@@ -66,7 +72,7 @@ describe('EventList', () => {
     await answerLoad([event(1, 2)], [{ id: 7, event: '/api/events/1' }]);
     expect(text(cards()[0])).toContain('2 places restantes sur 3 Inscrit');
 
-    cards()[0].querySelector('button')!.click();
+    button(cards()[0], 'Annuler')!.click();
     http.expectOne({ method: 'DELETE', url: '/api/registrations/7' }).flush(null);
     await answerLoad([event(1, 3)], []);
     expect(text(cards()[0])).not.toContain('Inscrit');
@@ -119,11 +125,19 @@ describe('EventList', () => {
     expect(text(cards()[0])).toContain('Payer');
   });
 
+  it('télécharge le billet d’une inscription confirmée', async () => {
+    await answerLoad([event(1, 2)], [{ id: 7, event: '/api/events/1', status: 'confirmed' }]);
+
+    button(cards()[0], 'Mon billet')!.click();
+
+    http.expectOne({ method: 'GET', url: '/api/registrations/7/ticket' });
+  });
+
   it('ne propose pas d’annuler une inscription payée', async () => {
     await answerLoad([event(1, 2, 1000)], [{ id: 7, event: '/api/events/1', status: 'paid' }]);
 
     expect(text(cards()[0])).toContain('Inscrit');
-    expect(cards()[0].querySelector('button')).toBeNull();
+    expect(button(cards()[0], 'Annuler')).toBeUndefined();
   });
 
   it("affiche le refus de l'API", async () => {

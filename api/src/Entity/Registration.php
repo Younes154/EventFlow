@@ -82,11 +82,19 @@ class Registration
     #[ORM\Column(unique: true, nullable: true)]
     private ?string $checkoutSessionId = null;
 
+    /** Identifiant du billet, contenu dans le QR code. Null tant que l'inscription n'est pas confirmée. */
+    #[ORM\Column(length: 32, unique: true, nullable: true)]
+    private ?string $ticketCode = null;
+
+    /** Date d'envoi du billet par mail. Null tant qu'il n'est pas parti. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $ticketSentAt = null;
+
     public function __construct(User $user, Event $event, RegistrationStatus $status = RegistrationStatus::Confirmed)
     {
         $this->user = $user;
         $this->event = $event;
-        $this->status = $status;
+        $this->setStatus($status);
         $this->createdAt = new \DateTimeImmutable();
     }
 
@@ -113,6 +121,10 @@ class Registration
     public function setStatus(RegistrationStatus $status): static
     {
         $this->status = $status;
+        if (RegistrationStatus::PendingPayment !== $status) {
+            // 128 bits aléatoires : impossible à deviner. Un billet déjà créé ne change jamais.
+            $this->ticketCode ??= bin2hex(random_bytes(16));
+        }
 
         return $this;
     }
@@ -132,5 +144,20 @@ class Registration
         $this->checkoutSessionId = $checkoutSessionId;
 
         return $this;
+    }
+
+    public function getTicketCode(): ?string
+    {
+        return $this->ticketCode;
+    }
+
+    public function isTicketSent(): bool
+    {
+        return null !== $this->ticketSentAt;
+    }
+
+    public function markTicketAsSent(): void
+    {
+        $this->ticketSentAt = new \DateTimeImmutable();
     }
 }

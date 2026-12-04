@@ -5,6 +5,7 @@ namespace App\Tests\Api;
 use App\Entity\Event;
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
+use App\Message\GenerateTicket;
 use Stripe\WebhookSignature;
 
 final class StripeWebhookTest extends ApiTestCase
@@ -38,6 +39,7 @@ final class StripeWebhookTest extends ApiTestCase
         $this->sendWebhook(self::PAYLOAD, WebhookSignature::generateSignatureHeader(self::PAYLOAD, $_SERVER['STRIPE_WEBHOOK_SECRET']));
 
         $this->assertResponseStatusCodeSame(204);
+        $this->assertEquals([new GenerateTicket($registration->getId())], $this->getQueuedMessages());
         $this->assertSame(RegistrationStatus::Paid, $this->reload($registration));
     }
 
@@ -54,6 +56,7 @@ final class StripeWebhookTest extends ApiTestCase
         $this->sendWebhook(self::PAYLOAD, $signature);
 
         $this->assertResponseStatusCodeSame(204);
+        $this->assertSame([], $this->getQueuedMessages());
         $this->assertSame(RegistrationStatus::PendingPayment, $this->reload($registration));
     }
 

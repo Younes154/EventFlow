@@ -5,6 +5,7 @@ namespace App\Tests\Api;
 use App\Entity\Event;
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
+use App\Message\GenerateTicket;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 final class RegistrationTest extends ApiTestCase
@@ -31,6 +32,7 @@ final class RegistrationTest extends ApiTestCase
 
         $this->assertResponseStatusCodeSame(201);
         $this->assertJsonContains(['event' => '/api/events/'.$event->getId(), 'status' => 'confirmed']);
+        $this->assertEquals([new GenerateTicket($this->em->getRepository(Registration::class)->findOneBy([])->getId())], $this->getQueuedMessages());
     }
 
     public function testRegistrationIsRefusedWhenEventIsFull(): void
@@ -135,6 +137,7 @@ final class RegistrationTest extends ApiTestCase
 
         $this->register('alice@eventflow.test', $event);
         $this->assertJsonContains(['status' => 'pending_payment']);
+        $this->assertSame([], $this->getQueuedMessages());
 
         $this->register('bob@eventflow.test', $event);
         $this->assertResponseStatusCodeSame(409);
@@ -156,6 +159,26 @@ final class RegistrationTest extends ApiTestCase
 
         $this->createAuthenticatedClient('bob@eventflow.test')->request('POST', '/api/registrations/'.$pending->getId().'/checkout');
         $this->assertResponseStatusCodeSame(404);
+    }
+
+    public function testTicketCanOnlyBeDownloadedByItsOwner(): void
+    {
+        $alice = $this->createUser('alice@eventflow.test');
+        $this->createUser('bob@eventflow.test');
+        $this->em->persist($confirmed = new Registration($alice, $this->createEvent()));
+        $this->em->persist($pending = new Registration($alice, $this->createEvent(price: 1000), RegistrationStatus::PendingPayment));
+        $this->em->flush();
+
+        static::createClient()->request('GET', '/api/registrations/'.$confirmed->getId().'/ticket');
+        $this->assertResponseStatusCodeSame(401);
+
+        $this->createAuthenticatedClient('bob@eventflow.test')->request('GET', '/api/registrations/'.$confirmed->getId().'/ticket');
+        $this->assertResponseStatusCodeSame(403);
+
+        $client = $this->createAuthenticatedClient('alice@eventflow.test');
+        $this->assertStringStartsWith('%PDF', $client->request('GET', '/api/registrations/'.$confirmed->getId().'/ticket')->getContent());
+        $client->request('GET', '/api/registrations/'.$pending->getId().'/ticket');
+        $this->assertResponseStatusCodeSame(409);
     }
 
     private function register(string $email, Event $event): void
