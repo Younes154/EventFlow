@@ -84,7 +84,7 @@ describe('EventList', () => {
   });
 
   it.each([
-    ['success', 'en cours de confirmation'],
+    ['success', 'Merci'],
     ['cancelled', "Vous n'avez pas payé"],
   ])('affiche un message au retour de Stripe (%s)', async (payment, message) => {
     fixture.componentRef.setInput('payment', payment);
@@ -103,6 +103,13 @@ describe('EventList', () => {
     expect(text(cards()[0])).toContain('En attente de paiement');
     expect(text(cards()[0])).not.toContain('Inscrit');
     expect(text(cards()[0])).toContain('Payer');
+  });
+
+  it('ne propose pas d’annuler une inscription payée', async () => {
+    await answerLoad([event(1, 2, 1000)], [{ id: 7, event: '/api/events/1', status: 'paid' }]);
+
+    expect(text(cards()[0])).toContain('Inscrit');
+    expect(cards()[0].querySelector('button')).toBeNull();
   });
 
   it("affiche le refus de l'API", async () => {

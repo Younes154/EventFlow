@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use App\Payment\Checkout;
 use App\Repository\RegistrationRepository;
+use App\State\CancelProcessor;
 use App\State\CheckoutProcessor;
 use App\State\RegisterProcessor;
 use Doctrine\ORM\Mapping as ORM;
@@ -26,7 +27,7 @@ use Symfony\Component\Serializer\Attribute\Groups;
         // Chacun ne voit et n'annule que ses inscriptions : voir OwnRegistrationsExtension.
         new GetCollection(security: "is_granted('ROLE_USER')", paginationEnabled: false),
         new Get(security: "is_granted('ROLE_USER')", requirements: ['id' => '[0-9]{1,9}']),
-        new Delete(security: "is_granted('ROLE_USER')", requirements: ['id' => '[0-9]{1,9}']),
+        new Delete(security: "is_granted('ROLE_USER')", requirements: ['id' => '[0-9]{1,9}'], processor: CancelProcessor::class),
         // Aucun contenu à envoyer : l'événement vient de l'URL et l'utilisateur du JWT.
         new Post(
             uriTemplate: '/events/{eventId}/registrations',
@@ -107,6 +108,13 @@ class Registration
     public function getStatus(): RegistrationStatus
     {
         return $this->status;
+    }
+
+    public function setStatus(RegistrationStatus $status): static
+    {
+        $this->status = $status;
+
+        return $this;
     }
 
     public function getCreatedAt(): \DateTimeImmutable

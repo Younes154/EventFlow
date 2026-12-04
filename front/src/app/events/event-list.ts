@@ -1,8 +1,21 @@
 import { CurrencyPipe, DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { catchError, EMPTY, finalize, forkJoin, Observable, of, switchMap, tap } from 'rxjs';
+import {
+  catchError,
+  EMPTY,
+  finalize,
+  forkJoin,
+  interval,
+  Observable,
+  of,
+  switchMap,
+  take,
+  takeWhile,
+  tap,
+} from 'rxjs';
 import { EventItem, EventService, Registration } from './event.service';
 
 @Component({
@@ -13,7 +26,9 @@ import { EventItem, EventService, Registration } from './event.service';
 
     @switch (payment()) {
       @case ('success') {
-        <p class="notice" role="status">Merci ! Votre paiement est en cours de confirmation.</p>
+        <p class="notice" role="status">
+          Merci ! « Inscrit » s'affiche dès que votre paiement est confirmé.
+        </p>
       }
       @case ('cancelled') {
         <p class="notice" role="status">
@@ -53,7 +68,11 @@ import { EventItem, EventService, Registration } from './event.service';
                 Payer
               </button>
             }
-            @if (registration || (event.remainingPlaces > 0 && !isPast(event))) {
+            @if (
+              registration
+                ? registration.status !== 'paid'
+                : event.remainingPlaces > 0 && !isPast(event)
+            ) {
               <button
                 type="button"
                 [class.secondary]="registration"
@@ -74,7 +93,7 @@ import { EventItem, EventService, Registration } from './event.service';
     }
   `,
 })
-export class EventList {
+export class EventList implements OnInit {
   /** « ?payment=... » dans l'adresse, au retour de Stripe. Sert à afficher un message, jamais à confirmer. */
   readonly payment = input<string>();
 
@@ -87,9 +106,25 @@ export class EventList {
   private readonly service = inject(EventService);
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     this.load().subscribe();
+  }
+
+  /** Stripe prévient l'API en quelques secondes : on relit la liste jusqu'à la confirmation, 20 s au plus. */
+  ngOnInit(): void {
+    if (this.payment() !== 'success') {
+      return;
+    }
+    interval(2000)
+      .pipe(
+        take(10),
+        takeWhile(() => this.registrations().some(({ status }) => status === 'pending_payment')),
+        switchMap(() => this.load()),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
   }
 
   /** Inscrit l'utilisateur (et l'envoie payer si l'événement est payant), ou annule son inscription. */

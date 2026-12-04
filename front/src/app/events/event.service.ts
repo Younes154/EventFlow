@@ -20,7 +20,7 @@ export interface Registration {
   id: number;
   /** Adresse de l'événement dans l'API, par exemple « /api/events/3 ». */
   event: string;
-  status: 'pending_payment' | 'confirmed';
+  status: 'pending_payment' | 'confirmed' | 'paid';
 }
 
 /** Collection au format JSON-LD / Hydra renvoyée par API Platform. */
