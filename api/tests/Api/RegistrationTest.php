@@ -21,13 +21,64 @@ final class RegistrationTest extends ApiTestCase
         $this->em->flush();
     }
 
-    private function createEvent(int $capacity = 10): Event
+    public function testUserCanRegister(): void
+    {
+        $this->createUser('alice@eventflow.test');
+        $event = $this->createEvent();
+
+        $this->register('alice@eventflow.test', $event);
+
+        $this->assertResponseStatusCodeSame(201);
+        $this->assertJsonContains(['event' => '/api/events/'.$event->getId(), 'status' => 'confirmed']);
+    }
+
+    public function testRegistrationIsRefusedWhenEventIsFull(): void
+    {
+        $event = $this->createEvent(capacity: 1);
+        $this->em->persist(new Registration($this->createUser('alice@eventflow.test'), $event));
+        $this->createUser('bob@eventflow.test');
+
+        $this->register('bob@eventflow.test', $event);
+
+        $this->assertResponseStatusCodeSame(409);
+        $this->assertJsonContains(['detail' => 'Cet événement est complet.']);
+    }
+
+    public function testRegisteringTwiceIsRefused(): void
+    {
+        $this->createUser('alice@eventflow.test');
+        $event = $this->createEvent();
+        $this->register('alice@eventflow.test', $event);
+
+        $this->register('alice@eventflow.test', $event);
+
+        $this->assertResponseStatusCodeSame(409);
+        $this->assertJsonContains(['detail' => 'Vous êtes déjà inscrit à cet événement.']);
+    }
+
+    public function testRegisteringToPastEventIsRefused(): void
+    {
+        $this->createUser('alice@eventflow.test');
+        $event = $this->createEvent(startsAt: '-1 hour');
+
+        $this->register('alice@eventflow.test', $event);
+
+        $this->assertResponseStatusCodeSame(409);
+        $this->assertJsonContains(['detail' => 'Cet événement est déjà passé.']);
+    }
+
+    private function register(string $email, Event $event): void
+    {
+        $this->createAuthenticatedClient($email)->request('POST', '/api/events/'.$event->getId().'/registrations');
+    }
+
+    private function createEvent(int $capacity = 10, string $startsAt = '+1 week'): Event
     {
         $event = (new Event())
             ->setTitle('Soirée test')
             ->setLocation('Salle 101')
             ->setCapacity($capacity)
-            ->setStartsAt(new \DateTimeImmutable('+1 week'));
+            ->setStartsAt(new \DateTimeImmutable($startsAt));
         $this->em->persist($event);
         $this->em->flush();
 
