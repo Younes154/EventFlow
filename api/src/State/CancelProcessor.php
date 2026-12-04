@@ -7,9 +7,10 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
 use App\Payment\PaymentGateway;
-use Doctrine\DBAL\LockMode;
+use App\Repository\RegistrationRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Annule une inscription, sauf si elle est payée.
@@ -20,6 +21,7 @@ final class CancelProcessor implements ProcessorInterface
 {
     public function __construct(
         private readonly EntityManagerInterface $em,
+        private readonly RegistrationRepository $registrations,
         private readonly PaymentGateway $gateway,
     ) {
     }
@@ -28,18 +30,19 @@ final class CancelProcessor implements ProcessorInterface
     {
         $this->em->wrapInTransaction(function () use ($data): void {
             // Relit le statut sous verrou : le paiement vient peut-être d'être confirmé.
-            $this->em->refresh($data, LockMode::PESSIMISTIC_WRITE);
+            $registration = $this->registrations->findLocked($data->getId())
+                ?? throw new NotFoundHttpException('Inscription introuvable.');
 
-            if (RegistrationStatus::Paid === $data->getStatus()) {
+            if (RegistrationStatus::Paid === $registration->getStatus()) {
                 throw new ConflictHttpException('Une inscription payée ne peut pas être annulée.');
             }
 
             // Ferme d'abord la page Stripe : sinon on pourrait encore payer une place annulée.
-            if (RegistrationStatus::PendingPayment === $data->getStatus() && !$this->gateway->closeCheckout($data)) {
+            if (RegistrationStatus::PendingPayment === $registration->getStatus() && !$this->gateway->closeCheckout($registration)) {
                 throw new ConflictHttpException('Votre paiement est déjà reçu, il est en cours de confirmation.');
             }
 
-            $this->em->remove($data);
+            $this->em->remove($registration);
         });
     }
 }

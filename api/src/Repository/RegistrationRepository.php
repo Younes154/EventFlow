@@ -5,6 +5,8 @@ namespace App\Repository;
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -15,6 +17,21 @@ class RegistrationRepository extends ServiceEntityRepository
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Registration::class);
+    }
+
+    /**
+     * Relit l'inscription en base et la verrouille. Renvoie null si elle vient d'être supprimée,
+     * ce que EntityManager::refresh() ne signale pas.
+     */
+    public function findLocked(int $id): ?Registration
+    {
+        return $this->createQueryBuilder('r')
+            ->where('r.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult();
     }
 
     /** @return list<int> */

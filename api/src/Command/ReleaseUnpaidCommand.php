@@ -2,11 +2,9 @@
 
 namespace App\Command;
 
-use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
 use App\Payment\PaymentGateway;
 use App\Repository\RegistrationRepository;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -43,7 +41,7 @@ final class ReleaseUnpaidCommand
     private function release(int $id): bool
     {
         // Relit l'inscription sous verrou : elle vient peut-être d'être payée ou annulée.
-        $registration = $this->em->find(Registration::class, $id, LockMode::PESSIMISTIC_WRITE);
+        $registration = $this->registrations->findLocked($id);
         if (RegistrationStatus::PendingPayment !== $registration?->getStatus()) {
             return false;
         }

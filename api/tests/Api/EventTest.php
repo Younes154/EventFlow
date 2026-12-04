@@ -67,6 +67,7 @@ final class EventTest extends ApiTestCase
     #[TestWith([50, 201])]
     #[TestWith([49, 422])]
     #[TestWith([-100, 422])]
+    #[TestWith([100_000_000, 422])]
     public function testPriceIsFreeOrAtLeastFiftyCents(int $price, int $expectedStatus): void
     {
         $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);

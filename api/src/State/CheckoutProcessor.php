@@ -8,7 +8,7 @@ use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
 use App\Payment\Checkout;
 use App\Payment\PaymentGateway;
-use Doctrine\DBAL\LockMode;
+use App\Repository\RegistrationRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -22,25 +22,25 @@ final class CheckoutProcessor implements ProcessorInterface
 {
     public function __construct(
         private readonly EntityManagerInterface $em,
+        private readonly RegistrationRepository $registrations,
         private readonly PaymentGateway $gateway,
     ) {
     }
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): Checkout
     {
-        if (null === $data) {
-            throw new NotFoundHttpException('Inscription introuvable.');
-        }
-
         return $this->em->wrapInTransaction(function () use ($data): Checkout {
             // Deux clics simultanés sur « Payer » passent l'un après l'autre et obtiennent la même page.
-            $this->em->refresh($data, LockMode::PESSIMISTIC_WRITE);
+            $registration = $data ? $this->registrations->findLocked($data->getId()) : null;
+            if (null === $registration) {
+                throw new NotFoundHttpException('Inscription introuvable.');
+            }
 
-            if (RegistrationStatus::PendingPayment !== $data->getStatus()) {
+            if (RegistrationStatus::PendingPayment !== $registration->getStatus()) {
                 throw new ConflictHttpException('Cette inscription est déjà confirmée.');
             }
 
-            return new Checkout($this->gateway->getCheckoutUrl($data));
+            return new Checkout($this->gateway->getCheckoutUrl($registration));
         });
     }
 }

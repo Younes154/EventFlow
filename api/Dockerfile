@@ -6,6 +6,9 @@ FROM dunglas/frankenphp:1-php8.4
 # Extensions PHP : Postgres, SQLite, RabbitMQ (amqp), intl, opcache...
 RUN install-php-extensions pdo_pgsql pdo_sqlite intl zip opcache apcu amqp
 
+# Sans ça, les pages d'erreur affichent les arguments des fonctions, donc parfois des clés secrètes.
+RUN echo 'zend.exception_ignore_args=On' > /usr/local/etc/php/conf.d/zz-eventflow.ini
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # ":8000" = écoute en HTTP simple sur le port 8000 (pas de HTTPS automatique en dev)

@@ -18,6 +18,7 @@ final class StripeWebhookTest extends ApiTestCase
         $this->sendWebhook(self::PAYLOAD, WebhookSignature::generateSignatureHeader(self::PAYLOAD, 'mauvais secret'));
 
         $this->assertResponseStatusCodeSame(400);
+        $this->assertStringNotContainsString($_SERVER['STRIPE_WEBHOOK_SECRET'], static::getClient()->getResponse()->getContent(false));
         $this->assertSame(RegistrationStatus::PendingPayment, $this->reload($registration));
     }
 
@@ -67,11 +68,22 @@ final class StripeWebhookTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(409);
     }
 
+    public function testEventWithPaidPlacesCannotBeDeleted(): void
+    {
+        $registration = $this->createPendingRegistration();
+        $registration->setStatus(RegistrationStatus::Paid);
+        $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);
+
+        $this->createAuthenticatedClient('admin@eventflow.test')->request('DELETE', '/api/events/'.$registration->getEvent()->getId());
+
+        $this->assertResponseStatusCodeSame(409);
+    }
+
     private function sendWebhook(string $payload, string $signature): void
     {
         static::createClient()->request('POST', '/api/webhooks/stripe', [
             'body' => $payload,
-            'headers' => ['Content-Type' => 'application/json', 'Stripe-Signature' => $signature],
+            'headers' => ['Accept' => '*/*', 'Content-Type' => 'application/json', 'Stripe-Signature' => $signature],
         ]);
     }
 

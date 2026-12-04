@@ -61,8 +61,9 @@ final class StripeWebhookController
 
         try {
             return Webhook::constructEvent($request->getContent(), $request->headers->get('Stripe-Signature', ''), $this->webhookSecret);
-        } catch (SignatureVerificationException|UnexpectedValueException $e) {
-            throw new BadRequestHttpException('Signature ou contenu invalide.', $e);
+        } catch (SignatureVerificationException|UnexpectedValueException) {
+            // Ne pas joindre l'exception d'origine : en mode dev, la page d'erreur afficherait le secret.
+            throw new BadRequestHttpException('Signature ou contenu invalide.');
         }
     }
 
@@ -78,7 +79,7 @@ final class StripeWebhookController
     private function confirm(Session $session): void
     {
         $registration = $this->registrations->findOneBy(['checkoutSessionId' => $session->id]);
-        if (!$registration instanceof Registration || Session::PAYMENT_STATUS_PAID !== $session->payment_status) {
+        if (!$registration instanceof Registration || Session::PAYMENT_STATUS_UNPAID === $session->payment_status) {
             $this->logger->warning('Paiement Stripe sans inscription à confirmer.', ['session' => $session->id]);
 
             return;
