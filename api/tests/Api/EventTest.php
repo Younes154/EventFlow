@@ -48,6 +48,20 @@ final class EventTest extends ApiTestCase
         ]);
     }
 
+    public function testStartDateKeepsItsRealTime(): void
+    {
+        $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);
+        $client = $this->createAuthenticatedClient('admin@eventflow.test');
+
+        $id = $client->request('POST', '/api/events', [
+            'json' => ['title' => 'Concert', 'location' => 'Amphi', 'capacity' => 5, 'startsAt' => '2030-01-01T20:00:00+01:00'],
+            'headers' => ['Content-Type' => 'application/ld+json'],
+        ])->toArray()['@id'];
+        $client->request('GET', $id);
+
+        $this->assertJsonContains(['startsAt' => '2030-01-01T19:00:00+00:00']);
+    }
+
     public function testSimpleUserCannotCreateEvent(): void
     {
         $this->createUser('alice@eventflow.test');
