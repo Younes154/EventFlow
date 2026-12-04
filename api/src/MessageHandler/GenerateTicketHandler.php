@@ -4,6 +4,7 @@ namespace App\MessageHandler;
 
 use App\Message\GenerateTicket;
 use App\Repository\RegistrationRepository;
+use App\Ticket\TicketPdf;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -12,6 +13,7 @@ final class GenerateTicketHandler
 {
     public function __construct(
         private readonly RegistrationRepository $registrations,
+        private readonly TicketPdf $ticketPdf,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -23,6 +25,7 @@ final class GenerateTicketHandler
             return; // Inscription annulée entre-temps : plus de billet à envoyer.
         }
 
-        $this->logger->info('Billet à générer.', ['registration' => $registration->getId()]);
+        $pdf = $this->ticketPdf->generate($registration);
+        $this->logger->info('Billet généré.', ['registration' => $registration->getId(), 'octets' => \strlen($pdf)]);
     }
 }
