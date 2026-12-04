@@ -41,7 +41,12 @@ final class StripeWebhookController
         if (Event::CHECKOUT_SESSION_COMPLETED === $event->type) {
             /** @var Session $session */
             $session = $event->data->object;
-            $this->confirm($session);
+            // Tout ou rien : si la confirmation échoue, l'événement n'est pas noté et Stripe le renverra.
+            $this->em->wrapInTransaction(function () use ($event, $session): void {
+                if ($this->isFirstTime($event)) {
+                    $this->confirm($session);
+                }
+            });
         }
 
         return new Response(status: Response::HTTP_NO_CONTENT);
@@ -59,6 +64,15 @@ final class StripeWebhookController
         } catch (SignatureVerificationException|UnexpectedValueException $e) {
             throw new BadRequestHttpException('Signature ou contenu invalide.', $e);
         }
+    }
+
+    /** La clé primaire garantit qu'un seul appel réussit l'insertion, même si deux arrivent en même temps. */
+    private function isFirstTime(Event $event): bool
+    {
+        return 1 === $this->em->getConnection()->executeStatement(
+            'INSERT INTO processed_stripe_event (id) VALUES (?) ON CONFLICT DO NOTHING',
+            [$event->id],
+        );
     }
 
     private function confirm(Session $session): void

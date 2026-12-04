@@ -40,6 +40,22 @@ final class StripeWebhookTest extends ApiTestCase
         $this->assertSame(RegistrationStatus::Paid, $this->reload($registration));
     }
 
+    public function testSameEventIsProcessedOnlyOnce(): void
+    {
+        $registration = $this->createPendingRegistration();
+        $signature = WebhookSignature::generateSignatureHeader(self::PAYLOAD, $_SERVER['STRIPE_WEBHOOK_SECRET']);
+        $this->sendWebhook(self::PAYLOAD, $signature);
+
+        // Remise en attente : un deuxième traitement la repasserait à « payée ».
+        $this->em->refresh($registration);
+        $registration->setStatus(RegistrationStatus::PendingPayment);
+        $this->em->flush();
+        $this->sendWebhook(self::PAYLOAD, $signature);
+
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertSame(RegistrationStatus::PendingPayment, $this->reload($registration));
+    }
+
     public function testPaidRegistrationCannotBeCancelled(): void
     {
         $registration = $this->createPendingRegistration();
@@ -77,8 +93,8 @@ final class StripeWebhookTest extends ApiTestCase
 
     private function reload(Registration $registration): RegistrationStatus
     {
-        $this->em->refresh($registration);
+        $this->em->clear();
 
-        return $registration->getStatus();
+        return $this->em->find(Registration::class, $registration->getId())->getStatus();
     }
 }
