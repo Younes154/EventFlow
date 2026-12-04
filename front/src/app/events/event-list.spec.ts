@@ -83,6 +83,17 @@ describe('EventList', () => {
     http.expectOne({ method: 'POST', url: '/api/registrations/7/checkout' });
   });
 
+  it.each([
+    ['success', 'en cours de confirmation'],
+    ['cancelled', "Vous n'avez pas payé"],
+  ])('affiche un message au retour de Stripe (%s)', async (payment, message) => {
+    fixture.componentRef.setInput('payment', payment);
+    await answerLoad([], []);
+
+    const notice = (fixture.nativeElement as HTMLElement).querySelector('[role=status]');
+    expect(notice?.textContent).toContain(message);
+  });
+
   it('propose de payer une inscription en attente', async () => {
     await answerLoad(
       [event(1, 2, 1000)],

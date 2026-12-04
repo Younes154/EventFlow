@@ -1,6 +1,7 @@
 import { CurrencyPipe, DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { catchError, EMPTY, finalize, forkJoin, Observable, of, switchMap, tap } from 'rxjs';
 import { EventItem, EventService, Registration } from './event.service';
 
@@ -9,6 +10,17 @@ import { EventItem, EventService, Registration } from './event.service';
   imports: [CurrencyPipe, DatePipe],
   template: `
     <h1>Événements à venir</h1>
+
+    @switch (payment()) {
+      @case ('success') {
+        <p class="notice" role="status">Merci ! Votre paiement est en cours de confirmation.</p>
+      }
+      @case ('cancelled') {
+        <p class="notice" role="status">
+          Vous n'avez pas payé. Votre place reste réservée : cliquez sur « Payer » pour réessayer.
+        </p>
+      }
+    }
 
     @if (error()) {
       <p class="error" role="alert">{{ error() }}</p>
@@ -63,6 +75,9 @@ import { EventItem, EventService, Registration } from './event.service';
   `,
 })
 export class EventList {
+  /** « ?payment=... » dans l'adresse, au retour de Stripe. Sert à afficher un message, jamais à confirmer. */
+  readonly payment = input<string>();
+
   protected readonly events = signal<EventItem[] | null>(null);
   protected readonly registrations = signal<Registration[]>([]);
   protected readonly error = signal<string | null>(null);
@@ -71,6 +86,7 @@ export class EventList {
 
   private readonly service = inject(EventService);
   private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
 
   constructor() {
     this.load().subscribe();
@@ -111,6 +127,8 @@ export class EventList {
   private run(event: EventItem, action: Observable<unknown>): void {
     this.busy.set(true);
     this.actionError.set(null);
+    // Retire « ?payment=... » : le message de retour n'est plus d'actualité.
+    this.router.navigate([], { replaceUrl: true });
 
     action
       .pipe(

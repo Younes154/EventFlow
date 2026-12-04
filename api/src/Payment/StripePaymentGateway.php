@@ -6,6 +6,7 @@ use App\Entity\Registration;
 use Stripe\Checkout\Session;
 use Stripe\StripeClient;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final class StripePaymentGateway implements PaymentGateway
 {
@@ -24,6 +25,9 @@ final class StripePaymentGateway implements PaymentGateway
             $session = $sessions->retrieve($registration->getCheckoutSessionId());
             if (Session::STATUS_OPEN === $session->status) {
                 return $session->url;
+            }
+            if (Session::STATUS_COMPLETE === $session->status) {
+                throw new ConflictHttpException('Votre paiement est déjà reçu, il est en cours de confirmation.');
             }
         }
 
