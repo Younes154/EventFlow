@@ -81,6 +81,36 @@ final class RegistrationTest extends ApiTestCase
         $this->assertJsonContains(['remainingPlaces' => 2]);
     }
 
+    public function testUserOnlySeesOwnRegistrations(): void
+    {
+        $event = $this->createEvent();
+        $this->em->persist(new Registration($this->createUser('alice@eventflow.test'), $event));
+        $this->em->persist($bobs = new Registration($this->createUser('bob@eventflow.test'), $event));
+        $this->em->flush();
+        $client = $this->createAuthenticatedClient('alice@eventflow.test');
+
+        $this->assertSame(1, $client->request('GET', '/api/registrations')->toArray()['totalItems']);
+
+        $client->request('GET', '/api/registrations/'.$bobs->getId());
+        $this->assertResponseStatusCodeSame(404);
+
+        $client->request('DELETE', '/api/registrations/'.$bobs->getId());
+        $this->assertResponseStatusCodeSame(404);
+    }
+
+    public function testCancellingFreesThePlace(): void
+    {
+        $event = $this->createEvent(capacity: 1);
+        $this->em->persist($registration = new Registration($this->createUser('alice@eventflow.test'), $event));
+        $this->createUser('bob@eventflow.test');
+
+        $this->createAuthenticatedClient('alice@eventflow.test')->request('DELETE', '/api/registrations/'.$registration->getId());
+        $this->assertResponseStatusCodeSame(204);
+
+        $this->register('bob@eventflow.test', $event);
+        $this->assertResponseStatusCodeSame(201);
+    }
+
     private function register(string $email, Event $event): void
     {
         $this->createAuthenticatedClient($email)->request('POST', '/api/events/'.$event->getId().'/registrations');

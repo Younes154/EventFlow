@@ -3,6 +3,9 @@
 namespace App\Entity;
 
 use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use App\Repository\RegistrationRepository;
 use App\State\RegisterProcessor;
@@ -18,6 +21,10 @@ use Symfony\Component\Serializer\Attribute\Groups;
 #[ORM\UniqueConstraint(name: 'registration_user_event_unique', columns: ['user_id', 'event_id'])]
 #[ApiResource(
     operations: [
+        // Chacun ne voit et n'annule que ses inscriptions : voir OwnRegistrationsExtension.
+        new GetCollection(security: "is_granted('ROLE_USER')", paginationEnabled: false),
+        new Get(security: "is_granted('ROLE_USER')"),
+        new Delete(security: "is_granted('ROLE_USER')"),
         // Aucun contenu à envoyer : l'événement vient de l'URL et l'utilisateur du JWT.
         new Post(
             uriTemplate: '/events/{eventId}/registrations',
