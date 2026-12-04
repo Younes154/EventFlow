@@ -105,6 +105,20 @@ describe('EventList', () => {
     expect(text(cards()[0])).toContain('Payer');
   });
 
+  it('explique que le paiement est indisponible et permet de réessayer', async () => {
+    const pending = { id: 7, event: '/api/events/1', status: 'pending_payment' };
+    await answerLoad([event(1, 2, 1000)], [pending]);
+
+    cards()[0].querySelector('button')!.click();
+    http
+      .expectOne('/api/registrations/7/checkout')
+      .flush(null, { status: 503, statusText: 'Service Unavailable' });
+    await answerLoad([event(1, 2, 1000)], [pending]);
+
+    expect(text(cards()[0])).toContain('Le paiement est indisponible pour le moment');
+    expect(text(cards()[0])).toContain('Payer');
+  });
+
   it('ne propose pas d’annuler une inscription payée', async () => {
     await answerLoad([event(1, 2, 1000)], [{ id: 7, event: '/api/events/1', status: 'paid' }]);
 

@@ -206,6 +206,9 @@ function errorMessage(error: HttpErrorResponse): string {
   if (error.status === 409) {
     return error.error.detail;
   }
+  if (error.status === 503) {
+    return 'Le paiement est indisponible pour le moment. Votre place est réservée : réessayez dans quelques minutes.';
+  }
   return error.status === 404
     ? "Cet événement ou cette inscription n'existe plus."
     : 'Une erreur est survenue. Réessayez plus tard.';
