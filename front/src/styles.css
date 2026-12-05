@@ -125,6 +125,11 @@ button:disabled {
   background: #fff1d6;
 }
 
+.badge.done {
+  color: #475467;
+  background: #eef0f3;
+}
+
 .badge.registered {
   color: #0f6b3a;
   background: #dff3e6;

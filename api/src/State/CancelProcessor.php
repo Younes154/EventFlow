@@ -13,7 +13,7 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Annule une inscription, sauf si elle est payée.
+ * Annule une inscription, sauf si elle est payée ou si l'événement a commencé.
  *
  * @implements ProcessorInterface<Registration, void>
  */
@@ -35,6 +35,10 @@ final class CancelProcessor implements ProcessorInterface
 
             if (RegistrationStatus::Paid === $registration->getStatus()) {
                 throw new ConflictHttpException('Une inscription payée ne peut pas être annulée.');
+            }
+
+            if ($registration->getEvent()->alreadyStarted()) {
+                throw new ConflictHttpException("Cet événement a déjà commencé : l'annulation est fermée.");
             }
 
             // Ferme d'abord la page Stripe : sinon on pourrait encore payer une place annulée.

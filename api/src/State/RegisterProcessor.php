@@ -42,7 +42,7 @@ final class RegisterProcessor implements ProcessorInterface
             $event = $this->em->find(Event::class, $uriVariables['eventId'], LockMode::PESSIMISTIC_WRITE)
                 ?? throw new NotFoundHttpException('Événement introuvable.');
 
-            if ($event->getStartsAt() <= new \DateTimeImmutable()) {
+            if ($event->alreadyStarted()) {
                 throw new ConflictHttpException('Cet événement est déjà passé.');
             }
             if ($this->registrations->count(['user' => $user, 'event' => $event]) > 0) {

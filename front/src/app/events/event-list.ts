@@ -1,6 +1,6 @@
 import { CurrencyPipe, DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
@@ -22,7 +22,7 @@ import { EventItem, EventService, Registration } from './event.service';
   selector: 'app-event-list',
   imports: [CurrencyPipe, DatePipe],
   template: `
-    <h1>Événements à venir</h1>
+    <h1>Événements</h1>
 
     @switch (payment()) {
       @case ('success') {
@@ -44,14 +44,17 @@ import { EventItem, EventService, Registration } from './event.service';
       <p>Chargement…</p>
     } @else {
       <ul class="cards">
-        @for (event of events(); track event.id) {
+        @for (event of visibleEvents(); track event.id) {
           @let registration = registrationFor(event);
+          @let past = isPast(event);
           <li class="card">
             <h2>{{ event.title }}</h2>
             <p>{{ event.startsAt | date: 'EEEE d MMMM y, HH:mm' }} · {{ event.location }}</p>
             <p>{{ event.price === 0 ? 'Gratuit' : (event.price / 100 | currency: 'EUR') }}</p>
             <p class="muted">
-              @if (event.remainingPlaces === 0) {
+              @if (past) {
+                <span class="badge done">Terminé</span>
+              } @else if (event.remainingPlaces === 0) {
                 <span class="badge full">Complet</span>
               } @else {
                 {{ event.remainingPlaces }}
@@ -59,33 +62,34 @@ import { EventItem, EventService, Registration } from './event.service';
                 sur {{ event.capacity }}
               }
               @if (registration?.status === 'pending_payment') {
-                <span class="badge pending">En attente de paiement</span>
+                @if (!past) {
+                  <span class="badge pending">En attente de paiement</span>
+                }
               } @else if (registration) {
                 <span class="badge registered">Inscrit</span>
               }
             </p>
-            @if (registration?.status === 'pending_payment') {
-              <button type="button" [disabled]="busy()" (click)="pay(event, registration!)">
-                Payer
-              </button>
-            } @else if (registration) {
+            @if (registration && registration.status !== 'pending_payment') {
               <button type="button" [disabled]="busy()" (click)="download(event, registration)">
                 Mon billet
               </button>
             }
-            @if (
-              registration
-                ? registration.status !== 'paid'
-                : event.remainingPlaces > 0 && !isPast(event)
-            ) {
-              <button
-                type="button"
-                [class.secondary]="registration"
-                [disabled]="busy()"
-                (click)="toggle(event)"
-              >
-                {{ registration ? 'Annuler' : "S'inscrire" }}
-              </button>
+            @if (!past) {
+              @if (registration?.status === 'pending_payment') {
+                <button type="button" [disabled]="busy()" (click)="pay(event, registration!)">
+                  Payer
+                </button>
+              }
+              @if (registration ? registration.status !== 'paid' : event.remainingPlaces > 0) {
+                <button
+                  type="button"
+                  [class.secondary]="registration"
+                  [disabled]="busy()"
+                  (click)="toggle(event)"
+                >
+                  {{ registration ? 'Annuler' : "S'inscrire" }}
+                </button>
+              }
             }
             @if (actionError()?.eventId === event.id) {
               <p class="error" role="alert">{{ actionError()?.message }}</p>
@@ -107,6 +111,15 @@ export class EventList implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly actionError = signal<{ eventId: number; message: string } | null>(null);
   protected readonly busy = signal(false);
+
+  /** Les événements à venir, puis les terminés où le membre est inscrit. */
+  protected readonly visibleEvents = computed(() => {
+    const events = this.events() ?? [];
+    return [
+      ...events.filter((event) => !this.isPast(event)),
+      ...events.filter((event) => this.isPast(event) && this.registrationFor(event)),
+    ];
+  });
 
   private readonly service = inject(EventService);
   private readonly document = inject(DOCUMENT);

@@ -49,6 +49,20 @@ final class EventTest extends ApiTestCase
         ]);
     }
 
+    /** L'écran lit toute la liste : avec des pages de 30, les anciens événements cacheraient les nouveaux. */
+    public function testListIsNotCutIntoPages(): void
+    {
+        $this->createUser('alice@eventflow.test');
+        for ($i = 0; $i < 31; ++$i) {
+            $this->em->persist((new Event())->setTitle('Soirée '.$i)->setLocation('Salle 101')->setStartsAt(new \DateTimeImmutable('+1 week')));
+        }
+        $this->em->flush();
+
+        $response = $this->createAuthenticatedClient('alice@eventflow.test')->request('GET', '/api/events');
+
+        $this->assertCount(31, $response->toArray()['member']);
+    }
+
     public function testStartDateKeepsItsRealTime(): void
     {
         $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);

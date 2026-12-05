@@ -25,7 +25,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 #[ORM\Entity(repositoryClass: EventRepository::class)]
 #[ApiResource(
     operations: [
-        new GetCollection(security: "is_granted('ROLE_USER')"),
+        // Sans pages : l'écran lit toute la liste, et les anciens événements cacheraient les nouveaux.
+        new GetCollection(security: "is_granted('ROLE_USER')", paginationEnabled: false),
         new Get(requirements: self::ID, security: "is_granted('ROLE_USER')"),
         new Post(security: "is_granted('ROLE_ADMIN')"),
         new Patch(requirements: self::ID, security: "is_granted('ROLE_ADMIN')", processor: UpdateEventProcessor::class),
@@ -136,6 +137,12 @@ class Event
         $this->startsAt = $startsAt->setTimezone(new \DateTimeZone('UTC'));
 
         return $this;
+    }
+
+    /** Sans préfixe « is » ou « has » : l'API en ferait un champ de la réponse. */
+    public function alreadyStarted(): bool
+    {
+        return $this->startsAt <= new \DateTimeImmutable();
     }
 
     public function getLocation(): string

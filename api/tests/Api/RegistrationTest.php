@@ -235,6 +235,23 @@ final class RegistrationTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(404);
     }
 
+    public function testNoPaymentNorCancellationOnceTheEventHasStarted(): void
+    {
+        $alice = $this->createUser('alice@eventflow.test');
+        $this->em->persist($pending = new Registration($alice, $this->createEvent(startsAt: '-1 hour', price: 1000), RegistrationStatus::PendingPayment));
+        $this->em->persist($confirmed = new Registration($alice, $this->createEvent(startsAt: '-1 hour')));
+        $this->em->flush();
+
+        $client = $this->createAuthenticatedClient('alice@eventflow.test');
+        $client->request('POST', '/api/registrations/'.$pending->getId().'/checkout');
+        $this->assertResponseStatusCodeSame(409);
+        $client->request('DELETE', '/api/registrations/'.$pending->getId());
+        $this->assertResponseStatusCodeSame(409);
+        $client->request('DELETE', '/api/registrations/'.$confirmed->getId());
+        $this->assertResponseStatusCodeSame(409);
+        $this->assertCount(2, $client->request('GET', '/api/registrations')->toArray()['member']);
+    }
+
     public function testTicketCanOnlyBeDownloadedByItsOwner(): void
     {
         $alice = $this->createUser('alice@eventflow.test');

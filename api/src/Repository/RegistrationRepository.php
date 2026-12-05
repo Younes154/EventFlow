@@ -47,14 +47,21 @@ class RegistrationRepository extends ServiceEntityRepository
             ->getSingleColumnResult();
     }
 
-    /** @return list<int> */
+    /**
+     * Places en attente de paiement réservées avant la date donnée, ou dont l'événement a commencé.
+     *
+     * @return list<int>
+     */
     public function findUnpaidIds(\DateTimeImmutable $createdBefore): array
     {
         return $this->createQueryBuilder('r')
             ->select('r.id')
-            ->where('r.status = :status AND r.createdAt < :createdBefore')
+            ->join('r.event', 'e')
+            ->where('r.status = :status AND (r.createdAt < :createdBefore OR e.startsAt <= :now)')
             ->setParameter('status', RegistrationStatus::PendingPayment)
             ->setParameter('createdBefore', $createdBefore)
+            // Les dates des événements sont enregistrées en UTC.
+            ->setParameter('now', new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
             ->getQuery()
             ->getSingleColumnResult();
     }

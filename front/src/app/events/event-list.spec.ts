@@ -140,6 +140,27 @@ describe('EventList', () => {
     expect(button(cards()[0], 'Annuler')).toBeUndefined();
   });
 
+  it('masque les événements terminés, sauf ceux où je suis inscrit', async () => {
+    const past = (id: number) => ({ ...event(id, 2, 1000), startsAt: '2020-01-01T10:00:00+00:00' });
+    await answerLoad(
+      [past(1), past(2), past(3), event(4, 3)],
+      [
+        { id: 7, event: '/api/events/2', status: 'paid' },
+        { id: 8, event: '/api/events/3', status: 'pending_payment' },
+      ],
+    );
+
+    expect(cards().map((card) => card.querySelector('h2')!.textContent)).toEqual([
+      'Événement 4',
+      'Événement 2',
+      'Événement 3',
+    ]);
+    expect(text(cards()[1])).toContain('Terminé');
+    expect(button(cards()[1], 'Mon billet')).toBeDefined();
+    expect(text(cards()[2])).toContain('Terminé');
+    expect(cards()[2].querySelector('button')).toBeNull();
+  });
+
   it("affiche le refus de l'API", async () => {
     await answerLoad([event(1, 1)], []);
 
