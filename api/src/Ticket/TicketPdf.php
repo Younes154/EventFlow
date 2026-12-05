@@ -23,11 +23,21 @@ final class TicketPdf
         $pdf = new Dompdf();
         $pdf->loadHtml($this->twig->render('ticket.html.twig', [
             'registration' => $registration,
+            'title' => $this->fit($registration->getEvent()->getTitle()),
+            'location' => $this->fit($registration->getEvent()->getLocation()),
             'qrCode' => (new Builder(writer: new SvgWriter(), data: $code))->build()->getDataUri(),
         ]));
         $pdf->setPaper('A5');
         $pdf->render();
 
         return $pdf->output();
+    }
+
+    /** Raccourcit un texte trop long (le billet tient sur une page) et retire les émojis, absents de la police. */
+    private function fit(string $text): string
+    {
+        $text = trim((string) preg_replace('/[\x{10000}-\x{10FFFF}\x{FE0F}\x{200D}]/u', '', $text));
+
+        return mb_strimwidth($text, 0, 100, '…');
     }
 }
