@@ -40,6 +40,9 @@ final class CheckoutProcessor implements ProcessorInterface
                 throw new ConflictHttpException('Cette inscription est déjà confirmée.');
             }
 
+            // Le prix a pu changer pendant l'attente du verrou : on le relit avant de créer la page de paiement.
+            $this->em->refresh($registration->getEvent());
+
             return new Checkout($this->gateway->getCheckoutUrl($registration));
         });
     }

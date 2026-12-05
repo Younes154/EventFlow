@@ -146,6 +146,63 @@ final class RegistrationTest extends ApiTestCase
         self::getContainer()->get(UpdateEventProcessor::class)->process($event, new Patch());
     }
 
+    public function testPriceChangeClosesThePaymentPage(): void
+    {
+        $event = $this->createEvent(price: 1000);
+        $waiting = $this->createPendingRegistration('alice@eventflow.test', $event, 'cs_old_price');
+        $paying = $this->createPendingRegistration('bob@eventflow.test', $event, 'cs_already_paid');
+
+        $this->updateEvent($event, ['price' => 2000]);
+
+        $this->assertResponseIsSuccessful();
+        $waiting = $this->reload($waiting);
+        $paying = $this->reload($paying);
+        $this->assertNull($waiting->getCheckoutSessionId());
+        $this->assertSame(RegistrationStatus::PendingPayment, $waiting->getStatus());
+        // Déjà payée à l'ancien prix : le webhook la confirmera.
+        $this->assertSame('cs_already_paid', $paying->getCheckoutSessionId());
+    }
+
+    public function testOtherChangesKeepThePaymentPage(): void
+    {
+        $event = $this->createEvent(price: 1000);
+        $waiting = $this->createPendingRegistration('alice@eventflow.test', $event, 'cs_current');
+
+        $this->updateEvent($event, ['title' => 'Nouveau titre', 'price' => 1000]);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame('cs_current', $this->reload($waiting)->getCheckoutSessionId());
+    }
+
+    public function testEventMadeFreeConfirmsWaitingRegistrations(): void
+    {
+        $event = $this->createEvent(price: 1000);
+        $waiting = $this->createPendingRegistration('alice@eventflow.test', $event, 'cs_old_price');
+        $paying = $this->createPendingRegistration('bob@eventflow.test', $event, 'cs_already_paid');
+
+        $this->updateEvent($event, ['price' => 0]);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertEquals([new GenerateTicket($waiting->getId())], $this->getQueuedMessages());
+        $waiting = $this->reload($waiting);
+        $paying = $this->reload($paying);
+        $this->assertSame(RegistrationStatus::Confirmed, $waiting->getStatus());
+        $this->assertNotNull($waiting->getTicketCode());
+        $this->assertSame(RegistrationStatus::PendingPayment, $paying->getStatus());
+    }
+
+    public function testPriceIsKeptWhenStripeIsDown(): void
+    {
+        $event = $this->createEvent(price: 1000);
+        $this->createPendingRegistration('alice@eventflow.test', $event, 'cs_stripe_down');
+
+        $this->updateEvent($event, ['price' => 2000]);
+
+        $this->assertResponseStatusCodeSame(503);
+        $this->em->clear();
+        $this->assertSame(1000, $this->em->find(Event::class, $event->getId())->getPrice());
+    }
+
     public function testPaidRegistrationWaitsForPaymentAndTakesAPlace(): void
     {
         $this->createUser('alice@eventflow.test');
@@ -196,6 +253,32 @@ final class RegistrationTest extends ApiTestCase
         $this->assertStringStartsWith('%PDF', $client->request('GET', '/api/registrations/'.$confirmed->getId().'/ticket')->getContent());
         $client->request('GET', '/api/registrations/'.$pending->getId().'/ticket');
         $this->assertResponseStatusCodeSame(409);
+    }
+
+    private function createPendingRegistration(string $email, Event $event, string $checkoutSessionId): Registration
+    {
+        $registration = new Registration($this->createUser($email), $event, RegistrationStatus::PendingPayment);
+        $this->em->persist($registration->setCheckoutSessionId($checkoutSessionId));
+        $this->em->flush();
+
+        return $registration;
+    }
+
+    private function reload(Registration $registration): Registration
+    {
+        $this->em->clear();
+
+        return $this->em->find(Registration::class, $registration->getId());
+    }
+
+    /** @param array<string, mixed> $changes */
+    private function updateEvent(Event $event, array $changes): void
+    {
+        $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);
+        $this->createAuthenticatedClient('admin@eventflow.test')->request('PATCH', '/api/events/'.$event->getId(), [
+            'headers' => ['content-type' => 'application/merge-patch+json'],
+            'json' => $changes,
+        ]);
     }
 
     private function register(string $email, Event $event): void

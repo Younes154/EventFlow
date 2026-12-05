@@ -139,7 +139,7 @@ class Registration
         return $this->checkoutSessionId;
     }
 
-    public function setCheckoutSessionId(string $checkoutSessionId): static
+    public function setCheckoutSessionId(?string $checkoutSessionId): static
     {
         $this->checkoutSessionId = $checkoutSessionId;
 

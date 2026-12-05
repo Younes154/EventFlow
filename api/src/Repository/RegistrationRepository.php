@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entity\Event;
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -32,6 +33,18 @@ class RegistrationRepository extends ServiceEntityRepository
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->setHint(Query::HINT_REFRESH, true)
             ->getOneOrNullResult();
+    }
+
+    /** @return list<int> */
+    public function findPendingIdsOf(Event $event): array
+    {
+        return $this->createQueryBuilder('r')
+            ->select('r.id')
+            ->where('r.event = :event AND r.status = :status')
+            ->setParameter('event', $event)
+            ->setParameter('status', RegistrationStatus::PendingPayment)
+            ->getQuery()
+            ->getSingleColumnResult();
     }
 
     /** @return list<int> */
