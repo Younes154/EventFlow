@@ -2,10 +2,13 @@
 
 namespace App\Tests\Api;
 
+use ApiPlatform\Metadata\Patch;
+use ApiPlatform\Validator\Exception\ValidationException;
 use App\Entity\Event;
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
 use App\Message\GenerateTicket;
+use App\State\UpdateEventProcessor;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 final class RegistrationTest extends ApiTestCase
@@ -127,6 +130,20 @@ final class RegistrationTest extends ApiTestCase
         ]);
 
         $this->assertResponseStatusCodeSame(422);
+    }
+
+    /** Le cas de deux requêtes simultanées : les inscriptions arrivent après la première validation. */
+    public function testCapacityIsCheckedAgainWhenSaving(): void
+    {
+        $event = $this->createEvent(capacity: 2);
+        $this->em->persist(new Registration($this->createUser('alice@eventflow.test'), $event));
+        $this->em->persist(new Registration($this->createUser('bob@eventflow.test'), $event));
+        $this->em->flush();
+        $this->em->clear();
+        $event = $this->em->find(Event::class, $event->getId())->setCapacity(1);
+
+        $this->expectException(ValidationException::class);
+        self::getContainer()->get(UpdateEventProcessor::class)->process($event, new Patch());
     }
 
     public function testPaidRegistrationWaitsForPaymentAndTakesAPlace(): void

@@ -10,6 +10,7 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use App\Repository\EventRepository;
 use App\State\DeleteEventProcessor;
+use App\State\UpdateEventProcessor;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
@@ -27,7 +28,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
         new GetCollection(security: "is_granted('ROLE_USER')"),
         new Get(requirements: self::ID, security: "is_granted('ROLE_USER')"),
         new Post(security: "is_granted('ROLE_ADMIN')"),
-        new Patch(requirements: self::ID, security: "is_granted('ROLE_ADMIN')"),
+        new Patch(requirements: self::ID, security: "is_granted('ROLE_ADMIN')", processor: UpdateEventProcessor::class),
         new Delete(requirements: self::ID, security: "is_granted('ROLE_ADMIN')", processor: DeleteEventProcessor::class),
     ],
     order: ['startsAt' => 'ASC'],
