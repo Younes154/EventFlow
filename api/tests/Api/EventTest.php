@@ -80,6 +80,40 @@ final class EventTest extends ApiTestCase
         $this->assertResponseStatusCodeSame($expectedStatus);
     }
 
+    #[TestWith(['startsAt', '+020000-01-01T00:00:00+00:00'])]
+    #[TestWith(['startsAt', '1900-01-01T00:00:00+00:00'])]
+    #[TestWith(['title', '   '])]
+    #[TestWith(['title', "Con\0cert"])]
+    #[TestWith(['location', "Am\0phi"])]
+    #[TestWith(['description', "Soir\0ée"])]
+    #[TestWith(['capacity', 2_147_483_648])]
+    public function testAbsurdValuesAreRefused(string $field, string|int $value): void
+    {
+        $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);
+
+        $this->createAuthenticatedClient('admin@eventflow.test')->request('POST', '/api/events', [
+            'json' => [$field => $value] + ['title' => 'Concert', 'location' => 'Amphi', 'capacity' => 5, 'startsAt' => '2030-01-01T20:00:00+01:00'],
+            'headers' => ['Content-Type' => 'application/ld+json'],
+        ]);
+
+        $this->assertResponseStatusCodeSame(422);
+    }
+
+    #[TestWith(['GET'])]
+    #[TestWith(['PATCH'])]
+    #[TestWith(['DELETE'])]
+    public function testHugeEventIdIsNotFound(string $method): void
+    {
+        $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);
+
+        $this->createAuthenticatedClient('admin@eventflow.test')->request($method, '/api/events/9999999999', [
+            'headers' => ['Content-Type' => 'application/merge-patch+json'],
+            'body' => '{}',
+        ]);
+
+        $this->assertResponseStatusCodeSame(404);
+    }
+
     public function testSimpleUserCannotCreateEvent(): void
     {
         $this->createUser('alice@eventflow.test');

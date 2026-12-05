@@ -25,26 +25,35 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('ROLE_USER')"),
-        new Get(security: "is_granted('ROLE_USER')"),
+        new Get(requirements: self::ID, security: "is_granted('ROLE_USER')"),
         new Post(security: "is_granted('ROLE_ADMIN')"),
-        new Patch(security: "is_granted('ROLE_ADMIN')"),
-        new Delete(security: "is_granted('ROLE_ADMIN')", processor: DeleteEventProcessor::class),
+        new Patch(requirements: self::ID, security: "is_granted('ROLE_ADMIN')"),
+        new Delete(requirements: self::ID, security: "is_granted('ROLE_ADMIN')", processor: DeleteEventProcessor::class),
     ],
     order: ['startsAt' => 'ASC'],
 )]
 class Event
 {
+    /** Un identifiant plus long dépasse la colonne SQL : la route répond 404 au lieu de planter. */
+    private const ID = ['id' => '[0-9]{1,9}'];
+
+    /** Caractères de contrôle invisibles, dont l'octet nul qui coupe le texte en base. */
+    private const CONTROL_CHARS = '/[\x00-\x1F\x7F]/';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    #[Assert\NotBlank]
+    #[Assert\NotBlank(normalizer: 'trim')]
     #[Assert\Length(max: 255)]
+    #[Assert\Regex(pattern: self::CONTROL_CHARS, match: false, message: 'Ce texte contient des caractères interdits.')]
     private string $title = '';
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
+    // Mêmes interdits, sauf la tabulation et les retours à la ligne.
+    #[Assert\Regex(pattern: '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', match: false, message: 'Ce texte contient des caractères interdits.')]
     private ?string $description = null;
 
     #[ORM\Column]
@@ -52,13 +61,15 @@ class Event
     private ?\DateTimeImmutable $startsAt = null;
 
     #[ORM\Column(length: 255)]
-    #[Assert\NotBlank]
+    #[Assert\NotBlank(normalizer: 'trim')]
     #[Assert\Length(max: 255)]
+    #[Assert\Regex(pattern: self::CONTROL_CHARS, match: false, message: 'Ce texte contient des caractères interdits.')]
     private string $location = '';
 
     /** Nombre maximum de participants (la « jauge »). */
     #[ORM\Column]
     #[Assert\Positive]
+    #[Assert\LessThanOrEqual(100_000)]
     private int $capacity = 50;
 
     /** Prix en centimes, 0 pour un événement gratuit. Stripe accepte de 0,50 € à 999 999,99 €. */
@@ -165,9 +176,23 @@ class Event
     #[Assert\Callback]
     public function validateCapacity(ExecutionContextInterface $context): void
     {
-        if ($this->capacity < $this->registrations->count()) {
+        // Une capacité nulle ou négative est déjà refusée par Positive.
+        if ($this->capacity > 0 && $this->capacity < $this->registrations->count()) {
             $context->buildViolation("La capacité ne peut pas être inférieure au nombre d'inscrits.")
                 ->atPath('capacity')
+                ->addViolation();
+        }
+    }
+
+    /** Une année hors norme (an 20000) s'enregistre, puis la liste entière devient illisible. */
+    #[Assert\Callback]
+    public function validateStartsAt(ExecutionContextInterface $context): void
+    {
+        // Assert\Range ne convient pas : il plante en écrivant son message pour une année à 5 chiffres.
+        $year = (int) $this->startsAt?->format('Y');
+        if (null !== $this->startsAt && ($year < 2000 || $year > 2100)) {
+            $context->buildViolation('La date doit être comprise entre 2000 et 2100.')
+                ->atPath('startsAt')
                 ->addViolation();
         }
     }
