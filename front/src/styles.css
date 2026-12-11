@@ -97,6 +97,20 @@ button:disabled {
   opacity: 0.6;
 }
 
+.price-form {
+  margin-top: 0.75rem;
+}
+
+.price-form label {
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.price-form input {
+  display: block;
+  width: 8rem;
+}
+
 .muted {
   color: #656d76;
   font-size: 0.9rem;

@@ -16,6 +16,7 @@ import {
   takeWhile,
   tap,
 } from 'rxjs';
+import { AuthService } from '../core/auth.service';
 import { EventItem, EventService, Registration } from './event.service';
 
 @Component({
@@ -97,6 +98,39 @@ import { EventItem, EventService, Registration } from './event.service';
                 </button>
               }
             }
+            @if (isAdmin() && !past) {
+              @if (editedPrice() === event.id) {
+                <form class="price-form" (submit)="savePrice($event, event, field.value)">
+                  <label>
+                    Nouveau prix en € (0 = gratuit)
+                    <input
+                      #field
+                      type="number"
+                      min="0"
+                      max="999999.99"
+                      step="0.01"
+                      required
+                      [value]="event.price / 100"
+                    />
+                  </label>
+                  <button type="submit" [disabled]="busy()">Enregistrer</button>
+                  <button type="button" class="secondary" (click)="editedPrice.set(null)">
+                    Fermer
+                  </button>
+                </form>
+              } @else {
+                <p>
+                  <button
+                    type="button"
+                    class="secondary"
+                    [disabled]="busy()"
+                    (click)="editedPrice.set(event.id)"
+                  >
+                    Modifier le prix
+                  </button>
+                </p>
+              }
+            }
             @if (actionError()?.eventId === event.id) {
               <p class="error" role="alert">{{ actionError()?.message }}</p>
             }
@@ -117,6 +151,9 @@ export class EventList implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly actionError = signal<{ eventId: number; message: string } | null>(null);
   protected readonly busy = signal(false);
+  /** L'événement dont l'admin modifie le prix. */
+  protected readonly editedPrice = signal<number | null>(null);
+  protected readonly isAdmin = inject(AuthService).isAdmin;
 
   /** Les événements à venir, puis les terminés où le membre est inscrit. */
   protected readonly visibleEvents = computed(() => {
@@ -181,6 +218,16 @@ export class EventList implements OnInit {
     this.run(event, this.service.ticket(registration.id).pipe(tap((pdf) => this.save(pdf))));
   }
 
+  protected savePrice(submit: Event, event: EventItem, euros: string): void {
+    submit.preventDefault();
+    const price = Math.round(Number(euros) * 100);
+    this.run(
+      event,
+      this.service.updatePrice(event.id, price).pipe(tap(() => this.editedPrice.set(null))),
+      priceErrorMessage,
+    );
+  }
+
   private save(pdf: Blob): void {
     const link = this.document.createElement('a');
     link.href = URL.createObjectURL(pdf);
@@ -200,7 +247,7 @@ export class EventList implements OnInit {
   }
 
   /** Lance une action, affiche son erreur éventuelle, puis relit la liste pour montrer les vraies places. */
-  private run(event: EventItem, action: Observable<unknown>): void {
+  private run(event: EventItem, action: Observable<unknown>, describe = errorMessage): void {
     this.busy.set(true);
     this.actionError.set(null);
     // Retire « ?payment=... » : le message de retour n'est plus d'actualité.
@@ -209,7 +256,7 @@ export class EventList implements OnInit {
     action
       .pipe(
         catchError((error: HttpErrorResponse) => {
-          this.actionError.set({ eventId: event.id, message: errorMessage(error) });
+          this.actionError.set({ eventId: event.id, message: describe(error) });
           return of(null);
         }),
         switchMap(() => this.load()),
@@ -254,4 +301,15 @@ function errorMessage(error: HttpErrorResponse): string {
   return error.status === 404
     ? "Cet événement ou cette inscription n'existe plus."
     : 'Une erreur est survenue. Réessayez plus tard.';
+}
+
+/** Erreurs du changement de prix, écrites pour l'admin. */
+function priceErrorMessage(error: HttpErrorResponse): string {
+  if (error.status === 422) {
+    return error.error.violations[0].message;
+  }
+  if (error.status === 503) {
+    return "Stripe ne répond pas : le prix n'a pas été modifié. Réessayez dans quelques minutes.";
+  }
+  return errorMessage(error);
 }
