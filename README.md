@@ -163,6 +163,38 @@ curl -s localhost:8000/api/events -H "Authorization: Bearer $TOKEN"
 
 ---
 
+## Reprise après une panne
+
+### Billets non reçus
+
+Une tâche planifiée envoie toutes les 5 minutes les billets confirmés ou payés qui ne sont jamais partis (événement pas encore commencé). **Il n'y a donc rien à faire** : attendez que le mail et la base soient revenus. Pour ne pas attendre :
+
+```bash
+docker compose exec api php bin/console app:send-missing-tickets
+```
+
+Les messages qui ont échoué plusieurs fois restent aussi dans la file des échecs :
+
+```bash
+docker compose exec api php bin/console messenger:failed:show            # les voir
+docker compose exec api php bin/console messenger:failed:retry --force   # les rejouer, une fois la panne finie
+```
+
+Un message qui échoue encore après plusieurs reprises est supprimé de cette file ; la tâche planifiée envoie quand même le billet plus tard.
+
+### Paiement fait, mais toujours « En attente de paiement »
+
+Le webhook de Stripe n'est pas arrivé (relais `stripe` ou API arrêtés au moment du paiement). La place n'est pas libérée. Vérifiez que tout est redémarré, puis demandez à Stripe de renvoyer l'événement :
+
+```bash
+docker compose exec stripe stripe events list --type checkout.session.completed --limit 5   # trouver son identifiant evt_...
+docker compose exec stripe stripe events resend evt_...
+```
+
+Renvoyer deux fois le même événement est sans danger : un seul billet part.
+
+---
+
 ## Tests et CI
 
 | | Outil | Base utilisée |

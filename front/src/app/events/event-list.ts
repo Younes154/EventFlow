@@ -38,10 +38,16 @@ import { EventItem, EventService, Registration } from './event.service';
       }
     }
 
+    <!-- La liste déjà chargée reste affichée sous le message : une panne passagère n'efface rien. -->
     @if (error()) {
       <p class="error" role="alert">{{ error() }}</p>
-    } @else if (events() === null) {
-      <p>Chargement…</p>
+      <button type="button" (click)="retry()">Réessayer</button>
+    }
+
+    @if (events() === null) {
+      @if (!error()) {
+        <p>Chargement…</p>
+      }
     } @else {
       <ul class="cards">
         @for (event of visibleEvents(); track event.id) {
@@ -162,6 +168,11 @@ export class EventList implements OnInit {
     );
   }
 
+  protected retry(): void {
+    this.error.set(null);
+    this.load().subscribe();
+  }
+
   protected pay(event: EventItem, registration: Registration): void {
     this.run(event, this.goToPayment(registration));
   }
@@ -220,6 +231,7 @@ export class EventList implements OnInit {
   private load(): Observable<unknown> {
     return forkJoin([this.service.list(), this.service.myRegistrations()]).pipe(
       tap(([events, registrations]) => {
+        this.error.set(null);
         this.events.set(events);
         this.registrations.set(registrations);
       }),
