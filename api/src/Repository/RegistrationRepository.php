@@ -48,6 +48,26 @@ class RegistrationRepository extends ServiceEntityRepository
     }
 
     /**
+     * Inscriptions confirmées ou payées, réservées avant la date donnée, dont le billet n'est pas parti.
+     * Les événements commencés sont ignorés.
+     *
+     * @return list<int>
+     */
+    public function findMissingTicketIds(\DateTimeImmutable $createdBefore): array
+    {
+        return $this->createQueryBuilder('r')
+            ->select('r.id')
+            ->join('r.event', 'e')
+            ->where('r.status != :pending AND r.ticketSentAt IS NULL AND r.createdAt < :createdBefore AND e.startsAt > :now')
+            ->setParameter('pending', RegistrationStatus::PendingPayment)
+            ->setParameter('createdBefore', $createdBefore)
+            ->setParameter('now', new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
+            ->orderBy('r.id')
+            ->getQuery()
+            ->getSingleColumnResult();
+    }
+
+    /**
      * Places en attente de paiement réservées avant la date donnée, ou dont l'événement a commencé.
      *
      * @return list<int>
