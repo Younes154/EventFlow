@@ -29,6 +29,26 @@ final class EventTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(401);
     }
 
+    public function testLoginIsBlockedAfterFiveWrongPasswords(): void
+    {
+        $this->createUser('alice@eventflow.test');
+        $login = static fn (string $email, string $password) => static::createClient()->request('POST', '/api/login', [
+            'json' => ['email' => $email, 'password' => $password],
+        ]);
+
+        for ($attempt = 0; $attempt < 5; ++$attempt) {
+            $login('alice@eventflow.test', 'wrong');
+            $this->assertResponseStatusCodeSame(401);
+        }
+
+        // Le bon mot de passe est refusé aussi : sinon l'attaquant saurait qu'il a trouvé.
+        // Changer la casse de l'adresse ne remet pas le compteur à zéro.
+        $login('alice@eventflow.test', 'password');
+        $this->assertResponseStatusCodeSame(429);
+        $login('ALICE@eventflow.test', 'wrong');
+        $this->assertResponseStatusCodeSame(429);
+    }
+
     public function testAuthenticatedUserCanListEvents(): void
     {
         $this->createUser('alice@eventflow.test');

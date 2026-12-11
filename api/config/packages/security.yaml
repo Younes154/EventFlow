@@ -23,6 +23,11 @@ security:
                 password_path: password
                 success_handler: lexik_jwt_authentication.handler.authentication_success
                 failure_handler: lexik_jwt_authentication.handler.authentication_failure
+            # Contre la force brute : 5 essais ratés par minute pour une même adresse mail et une même IP
+            # (et 25 par minute pour une IP, toutes adresses confondues). Voir App\Security\LoginThrottledListener.
+            login_throttling:
+                max_attempts: 5
+                interval: '1 minute'
 
         # Toutes les autres routes /api attendent "Authorization: Bearer <token>"
         api:

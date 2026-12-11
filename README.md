@@ -221,5 +221,6 @@ La CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) lance trois jobs à
 | `\r: command not found` dans un script lancé à la main | Fichier converti en CRLF par l'éditeur ou par Git : `git config --global core.autocrlf input`, puis re-cloner |
 | `Permission denied` sur `./bin/console` | Utilisez `php bin/console ...` (c'est ce que font le Makefile et Docker) |
 | La page Angular ne se recharge pas | La détection de changements par polling peut prendre 2 s. Sinon, `docker compose restart front` |
+| « Trop de tentatives » à la connexion | Attendre une minute, ou `docker compose exec api php bin/console cache:pool:clear cache.rate_limiter` |
 | Les mails n'arrivent pas | `docker compose logs worker` et http://localhost:15672 (file `messages`) |
 | Postgres redémarre en boucle (Mac) | Branche `sqlite`, voir plus haut |
