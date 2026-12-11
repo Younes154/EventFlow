@@ -23,9 +23,16 @@ final class TicketPdfTest extends KernelTestCase
         $this->generate(RegistrationStatus::PendingPayment);
     }
 
-    private function generate(RegistrationStatus $status): string
+    public function testVeryLongTitleAndLocationStayOnOnePage(): void
     {
-        $event = (new Event())->setTitle('Soirée test')->setLocation('Salle 101')->setStartsAt(new \DateTimeImmutable('+1 week'));
+        $pdf = $this->generate(RegistrationStatus::Confirmed, str_repeat('WWWW ', 51), str_repeat('WWWW ', 51));
+
+        $this->assertSame(1, preg_match_all('#/Type /Page\b#', $pdf));
+    }
+
+    private function generate(RegistrationStatus $status, string $title = 'Soirée test', string $location = 'Salle 101'): string
+    {
+        $event = (new Event())->setTitle($title)->setLocation($location)->setStartsAt(new \DateTimeImmutable('+1 week'));
 
         return self::getContainer()->get(TicketPdf::class)->generate(new Registration(new User('alice@eventflow.test'), $event, $status));
     }

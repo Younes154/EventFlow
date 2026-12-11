@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entity\Event;
 use App\Entity\Registration;
 use App\Entity\RegistrationStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -35,13 +36,52 @@ class RegistrationRepository extends ServiceEntityRepository
     }
 
     /** @return list<int> */
+    public function findPendingIdsOf(Event $event): array
+    {
+        return $this->createQueryBuilder('r')
+            ->select('r.id')
+            ->where('r.event = :event AND r.status = :status')
+            ->setParameter('event', $event)
+            ->setParameter('status', RegistrationStatus::PendingPayment)
+            ->getQuery()
+            ->getSingleColumnResult();
+    }
+
+    /**
+     * Inscriptions confirmées ou payées, réservées avant la date donnée, dont le billet n'est pas parti.
+     * Les événements commencés sont ignorés.
+     *
+     * @return list<int>
+     */
+    public function findMissingTicketIds(\DateTimeImmutable $createdBefore): array
+    {
+        return $this->createQueryBuilder('r')
+            ->select('r.id')
+            ->join('r.event', 'e')
+            ->where('r.status != :pending AND r.ticketSentAt IS NULL AND r.createdAt < :createdBefore AND e.startsAt > :now')
+            ->setParameter('pending', RegistrationStatus::PendingPayment)
+            ->setParameter('createdBefore', $createdBefore)
+            ->setParameter('now', new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
+            ->orderBy('r.id')
+            ->getQuery()
+            ->getSingleColumnResult();
+    }
+
+    /**
+     * Places en attente de paiement réservées avant la date donnée, ou dont l'événement a commencé.
+     *
+     * @return list<int>
+     */
     public function findUnpaidIds(\DateTimeImmutable $createdBefore): array
     {
         return $this->createQueryBuilder('r')
             ->select('r.id')
-            ->where('r.status = :status AND r.createdAt < :createdBefore')
+            ->join('r.event', 'e')
+            ->where('r.status = :status AND (r.createdAt < :createdBefore OR e.startsAt <= :now)')
             ->setParameter('status', RegistrationStatus::PendingPayment)
             ->setParameter('createdBefore', $createdBefore)
+            // Les dates des événements sont enregistrées en UTC.
+            ->setParameter('now', new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
             ->getQuery()
             ->getSingleColumnResult();
     }

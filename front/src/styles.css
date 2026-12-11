@@ -51,6 +51,9 @@ main {
   border: 1px solid #e3e5e8;
   border-radius: 0.5rem;
   padding: 1rem;
+  /* Un titre ou un lieu sans espace passe à la ligne au lieu d'élargir la page. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .card h2 {
@@ -120,6 +123,11 @@ button:disabled {
 .badge.pending {
   color: #7a4d00;
   background: #fff1d6;
+}
+
+.badge.done {
+  color: #475467;
+  background: #eef0f3;
 }
 
 .badge.registered {

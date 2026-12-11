@@ -14,6 +14,8 @@ Votre travail consiste à **intégrer des briques hétérogènes** (paiement, fi
 
 Comptes de démo : `user@eventflow.test` et `admin@eventflow.test`, mot de passe `password`.
 
+Ces adresses ne répondent que sur la machine qui lance Docker (ports liés à `127.0.0.1`) : les mots de passe ci-dessus sont ceux de développement, ils ne doivent pas être accessibles depuis le réseau.
+
 ---
 
 ## Démarrage
@@ -31,6 +33,41 @@ C'est prêt quand http://localhost:4200 affiche la page de connexion.
 
 Le conteneur `api` prépare tout seul, à chaque démarrage :
 dépendances, clés JWT, attente de la base, migrations, files RabbitMQ, données de démo.
+
+### Paiement (Stripe, mode test)
+
+Sans clé Stripe, tout fonctionne sauf le paiement (message « Paiement indisponible »). Pour l'activer, avec un compte Stripe en **mode test** :
+
+1. Copiez la clé secrète `sk_test_...` depuis https://dashboard.stripe.com/test/apikeys.
+2. Copiez `.env.example` en `.env` (à la racine), puis renseignez la ligne du relais des webhooks (sans le `#`) :
+
+   ```dotenv
+   STRIPE_API_KEY=sk_test_...
+   ```
+
+3. Affichez le secret de signature `whsec_...` du relais :
+
+   ```bash
+   docker compose run --rm --no-deps stripe listen --print-secret
+   ```
+
+4. Créez le fichier `api/.env.local`, pour l'API :
+
+   ```dotenv
+   STRIPE_SECRET_KEY=sk_test_...
+   STRIPE_WEBHOOK_SECRET=whsec_...
+   ```
+
+5. Démarrez avec le relais :
+
+   ```bash
+   docker compose --profile stripe up -d
+   docker compose restart worker scheduler   # s'ils tournaient déjà : ils relisent les clés
+   ```
+
+Pour essayer, inscrivez-vous au « Concert de l'orchestre étudiant » (10 €) et payez avec la carte de test `4242 4242 4242 4242`, une date future et trois chiffres au choix.
+
+⚠️ Les clés vont **uniquement** dans `.env` et `api/.env.local`, ignorés par Git. Jamais dans `api/.env`, qui est suivi par Git.
 
 ### Windows
 
@@ -54,6 +91,7 @@ Sur cette branche, la base est un simple fichier SQLite géré par l'API : il n'
 ### Ports déjà utilisés ?
 
 Copiez `.env.example` en `.env` (à la racine) et changez les ports concernés.
+Si vous changez `FRONT_PORT` et que vous utilisez Stripe, ajoutez aussi `FRONT_URL=http://localhost:<port>` dans `api/.env.local` (adresse de retour après le paiement).
 
 ---
 
@@ -163,6 +201,38 @@ curl -s localhost:8000/api/events -H "Authorization: Bearer $TOKEN"
 
 ---
 
+## Reprise après une panne
+
+### Billets non reçus
+
+Une tâche planifiée envoie toutes les 5 minutes les billets confirmés ou payés qui ne sont jamais partis (événement pas encore commencé). **Il n'y a donc rien à faire** : attendez que le mail et la base soient revenus. Pour ne pas attendre :
+
+```bash
+docker compose exec api php bin/console app:send-missing-tickets
+```
+
+Les messages qui ont échoué plusieurs fois restent aussi dans la file des échecs :
+
+```bash
+docker compose exec api php bin/console messenger:failed:show            # les voir
+docker compose exec api php bin/console messenger:failed:retry --force   # les rejouer, une fois la panne finie
+```
+
+Un message qui échoue encore après plusieurs reprises est supprimé de cette file ; la tâche planifiée envoie quand même le billet plus tard.
+
+### Paiement fait, mais toujours « En attente de paiement »
+
+Le webhook de Stripe n'est pas arrivé (relais `stripe` ou API arrêtés au moment du paiement). La place n'est pas libérée. Vérifiez que tout est redémarré, puis demandez à Stripe de renvoyer l'événement :
+
+```bash
+docker compose exec stripe stripe events list --type checkout.session.completed --limit 5   # trouver son identifiant evt_...
+docker compose exec stripe stripe events resend evt_...
+```
+
+Renvoyer deux fois le même événement est sans danger : un seul billet part.
+
+---
+
 ## Tests et CI
 
 | | Outil | Base utilisée |
@@ -187,5 +257,6 @@ La CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) lance trois jobs à
 | `\r: command not found` dans un script lancé à la main | Fichier converti en CRLF par l'éditeur ou par Git : `git config --global core.autocrlf input`, puis re-cloner |
 | `Permission denied` sur `./bin/console` | Utilisez `php bin/console ...` (c'est ce que font le Makefile et Docker) |
 | La page Angular ne se recharge pas | La détection de changements par polling peut prendre 2 s. Sinon, `docker compose restart front` |
+| « Trop de tentatives » à la connexion | Attendre une minute, ou `docker compose exec api php bin/console cache:pool:clear cache.rate_limiter` |
 | Les mails n'arrivent pas | `docker compose logs worker` et http://localhost:15672 (file `messages`) |
 | Postgres redémarre en boucle (Mac) | Branche `sqlite`, voir plus haut |

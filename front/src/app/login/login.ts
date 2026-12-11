@@ -3,6 +3,17 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 
+function loginErrorMessage(status?: number): string {
+  switch (status) {
+    case 401:
+      return 'Identifiants invalides.';
+    case 429:
+      return 'Trop de tentatives, réessayez dans une minute.';
+    default:
+      return 'API injoignable.';
+  }
+}
+
 @Component({
   selector: 'app-login',
   imports: [ReactiveFormsModule],
@@ -58,7 +69,7 @@ export class Login {
       },
       error: (err: { status?: number }) => {
         this.loading.set(false);
-        this.error.set(err.status === 401 ? 'Identifiants invalides.' : 'API injoignable.');
+        this.error.set(loginErrorMessage(err.status));
       },
     });
   }

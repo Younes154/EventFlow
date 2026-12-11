@@ -140,6 +140,68 @@ describe('EventList', () => {
     expect(button(cards()[0], 'Annuler')).toBeUndefined();
   });
 
+  it('masque les événements terminés, sauf ceux où je suis inscrit', async () => {
+    const past = (id: number) => ({ ...event(id, 2, 1000), startsAt: '2020-01-01T10:00:00+00:00' });
+    await answerLoad(
+      [past(1), past(2), past(3), event(4, 3)],
+      [
+        { id: 7, event: '/api/events/2', status: 'paid' },
+        { id: 8, event: '/api/events/3', status: 'pending_payment' },
+      ],
+    );
+
+    expect(cards().map((card) => card.querySelector('h2')!.textContent)).toEqual([
+      'Événement 4',
+      'Événement 2',
+      'Événement 3',
+    ]);
+    expect(text(cards()[1])).toContain('Terminé');
+    expect(button(cards()[1], 'Mon billet')).toBeDefined();
+    expect(text(cards()[2])).toContain('Terminé');
+    expect(cards()[2].querySelector('button')).toBeNull();
+  });
+
+  /** Fait échouer le chargement en cours, comme quand l'API est arrêtée. */
+  async function failLoad(): Promise<void> {
+    const events = http.expectOne('/api/events');
+    http.expectOne('/api/registrations');
+    events.flush(null, { status: 504, statusText: 'Gateway Timeout' });
+    await fixture.whenStable();
+  }
+
+  function page(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('permet de réessayer quand le premier chargement échoue', async () => {
+    await failLoad();
+    expect(page().textContent).toContain('Impossible de charger les événements');
+    expect(page().textContent).not.toContain('Chargement…');
+
+    button(page(), 'Réessayer')!.click();
+    await answerLoad([event(1, 3)], []);
+
+    expect(cards().length).toBe(1);
+    expect(page().querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('garde la liste affichée quand un rechargement échoue, puis efface le message', async () => {
+    await answerLoad([event(1, 3)], []);
+
+    button(cards()[0], "S'inscrire")!.click();
+    http.expectOne('/api/events/1/registrations').flush({});
+    await failLoad();
+
+    expect(cards().length).toBe(1);
+    expect(page().textContent).toContain('Impossible de charger les événements');
+
+    button(page(), 'Réessayer')!.click();
+    await answerLoad([event(1, 2)], [{ id: 7, event: '/api/events/1' }]);
+
+    expect(text(cards()[0])).toContain('Inscrit');
+    expect(page().querySelector('[role=alert]')).toBeNull();
+  });
+
   it("affiche le refus de l'API", async () => {
     await answerLoad([event(1, 1)], []);
 

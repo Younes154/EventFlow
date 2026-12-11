@@ -29,6 +29,26 @@ final class EventTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(401);
     }
 
+    public function testLoginIsBlockedAfterFiveWrongPasswords(): void
+    {
+        $this->createUser('alice@eventflow.test');
+        $login = static fn (string $email, string $password) => static::createClient()->request('POST', '/api/login', [
+            'json' => ['email' => $email, 'password' => $password],
+        ]);
+
+        for ($attempt = 0; $attempt < 5; ++$attempt) {
+            $login('alice@eventflow.test', 'wrong');
+            $this->assertResponseStatusCodeSame(401);
+        }
+
+        // Le bon mot de passe est refusé aussi : sinon l'attaquant saurait qu'il a trouvé.
+        // Changer la casse de l'adresse ne remet pas le compteur à zéro.
+        $login('alice@eventflow.test', 'password');
+        $this->assertResponseStatusCodeSame(429);
+        $login('ALICE@eventflow.test', 'wrong');
+        $this->assertResponseStatusCodeSame(429);
+    }
+
     public function testAuthenticatedUserCanListEvents(): void
     {
         $this->createUser('alice@eventflow.test');
@@ -47,6 +67,20 @@ final class EventTest extends ApiTestCase
             'totalItems' => 1,
             'member' => [['title' => 'Soirée test', 'capacity' => 10]],
         ]);
+    }
+
+    /** L'écran lit toute la liste : avec des pages de 30, les anciens événements cacheraient les nouveaux. */
+    public function testListIsNotCutIntoPages(): void
+    {
+        $this->createUser('alice@eventflow.test');
+        for ($i = 0; $i < 31; ++$i) {
+            $this->em->persist((new Event())->setTitle('Soirée '.$i)->setLocation('Salle 101')->setStartsAt(new \DateTimeImmutable('+1 week')));
+        }
+        $this->em->flush();
+
+        $response = $this->createAuthenticatedClient('alice@eventflow.test')->request('GET', '/api/events');
+
+        $this->assertCount(31, $response->toArray()['member']);
     }
 
     public function testStartDateKeepsItsRealTime(): void
@@ -78,6 +112,40 @@ final class EventTest extends ApiTestCase
         ]);
 
         $this->assertResponseStatusCodeSame($expectedStatus);
+    }
+
+    #[TestWith(['startsAt', '+020000-01-01T00:00:00+00:00'])]
+    #[TestWith(['startsAt', '1900-01-01T00:00:00+00:00'])]
+    #[TestWith(['title', '   '])]
+    #[TestWith(['title', "Con\0cert"])]
+    #[TestWith(['location', "Am\0phi"])]
+    #[TestWith(['description', "Soir\0ée"])]
+    #[TestWith(['capacity', 2_147_483_648])]
+    public function testAbsurdValuesAreRefused(string $field, string|int $value): void
+    {
+        $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);
+
+        $this->createAuthenticatedClient('admin@eventflow.test')->request('POST', '/api/events', [
+            'json' => [$field => $value] + ['title' => 'Concert', 'location' => 'Amphi', 'capacity' => 5, 'startsAt' => '2030-01-01T20:00:00+01:00'],
+            'headers' => ['Content-Type' => 'application/ld+json'],
+        ]);
+
+        $this->assertResponseStatusCodeSame(422);
+    }
+
+    #[TestWith(['GET'])]
+    #[TestWith(['PATCH'])]
+    #[TestWith(['DELETE'])]
+    public function testHugeEventIdIsNotFound(string $method): void
+    {
+        $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);
+
+        $this->createAuthenticatedClient('admin@eventflow.test')->request($method, '/api/events/9999999999', [
+            'headers' => ['Content-Type' => 'application/merge-patch+json'],
+            'body' => '{}',
+        ]);
+
+        $this->assertResponseStatusCodeSame(404);
     }
 
     public function testSimpleUserCannotCreateEvent(): void

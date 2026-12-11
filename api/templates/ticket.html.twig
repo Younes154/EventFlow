@@ -8,8 +8,10 @@
     <style>
         @page { margin: 14mm; }
         body { font-family: "DejaVu Sans", sans-serif; font-size: 11pt; color: #1f2328; }
+        h1, p { word-wrap: break-word; }
         .brand { color: #4f46e5; font-weight: bold; }
         h1 { font-size: 19pt; margin: 6mm 0 5mm; }
+        h1.long { font-size: 14pt; }
         p { margin: 0 0 2mm; }
         .qr { text-align: center; margin-top: 8mm; }
         .qr img { width: 62mm; height: 62mm; }
@@ -18,9 +20,9 @@
 </head>
 <body>
     <p class="brand">EventFlow</p>
-    <h1>{{ event.title }}</h1>
+    <h1{% if title|length > 40 %} class="long"{% endif %}>{{ title }}</h1>
     <p><strong>Date :</strong> {{ event.startsAt|date('d/m/Y à H:i', 'Europe/Paris') }}</p>
-    <p><strong>Lieu :</strong> {{ event.location }}</p>
+    <p><strong>Lieu :</strong> {{ location }}</p>
     <p><strong>Participant :</strong> {{ registration.user.email }}</p>
     <div class="qr">
         <img src="{{ qrCode }}" alt="QR code du billet">

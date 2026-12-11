@@ -18,6 +18,9 @@ final class ReleaseUnpaidTest extends ApiTestCase
         $this->register('recent', $event, RegistrationStatus::PendingPayment, '-29 minutes');
         $this->register('paye', $event, RegistrationStatus::Paid, '-31 minutes');
         $this->register('paye-sans-webhook', $event, RegistrationStatus::PendingPayment, '-31 minutes', 'cs_already_paid');
+        $started = (new Event())->setTitle('Match')->setLocation('Stade')->setPrice(1000)->setStartsAt(new \DateTimeImmutable('-1 minute'));
+        $this->em->persist($started);
+        $this->register('trop-tard', $started, RegistrationStatus::PendingPayment, '-5 minutes');
 
         (new CommandTester((new Application(self::$kernel))->find('app:release-unpaid')))->execute([]);
 

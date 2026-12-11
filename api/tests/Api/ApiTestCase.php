@@ -26,6 +26,9 @@ abstract class ApiTestCase extends BaseApiTestCase
         $schemaTool = new SchemaTool($this->em);
         $schemaTool->dropSchema($metadata);
         $schemaTool->createSchema($metadata);
+
+        // Les essais de connexion ratés sont comptés dans un cache qui survit aux tests.
+        self::getContainer()->get('cache.rate_limiter')->clear();
     }
 
     protected function createUser(string $email, string $password = 'password', array $roles = []): User

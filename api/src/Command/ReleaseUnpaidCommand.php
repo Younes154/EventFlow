@@ -13,10 +13,11 @@ use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\Scheduler\Attribute\AsPeriodicTask;
 
 /**
- * Libère les places réservées depuis plus de 30 minutes sans paiement. Lancée chaque minute par le worker.
+ * Libère les places réservées depuis plus de 30 minutes sans paiement. Lancée chaque minute par le scheduler.
  * 30 minutes : assez pour payer ou réessayer après une panne, sans bloquer longtemps un événement presque complet.
+ * Quand l'événement commence, on n'attend plus : une page Stripe ouverte juste avant resterait payable.
  */
-#[AsCommand(name: 'app:release-unpaid', description: 'Libère les places en attente de paiement depuis plus de 30 minutes')]
+#[AsCommand(name: 'app:release-unpaid', description: 'Libère les places en attente de paiement trop anciennes ou dont l\'événement a commencé')]
 #[AsPeriodicTask(frequency: 60)]
 final class ReleaseUnpaidCommand
 {
