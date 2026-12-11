@@ -34,6 +34,41 @@ C'est prêt quand http://localhost:4200 affiche la page de connexion.
 Le conteneur `api` prépare tout seul, à chaque démarrage :
 dépendances, clés JWT, attente de la base, migrations, files RabbitMQ, données de démo.
 
+### Paiement (Stripe, mode test)
+
+Sans clé Stripe, tout fonctionne sauf le paiement (message « Paiement indisponible »). Pour l'activer, avec un compte Stripe en **mode test** :
+
+1. Copiez la clé secrète `sk_test_...` depuis https://dashboard.stripe.com/test/apikeys.
+2. Copiez `.env.example` en `.env` (à la racine), puis renseignez la ligne du relais des webhooks (sans le `#`) :
+
+   ```dotenv
+   STRIPE_API_KEY=sk_test_...
+   ```
+
+3. Affichez le secret de signature `whsec_...` du relais :
+
+   ```bash
+   docker compose run --rm --no-deps stripe listen --print-secret
+   ```
+
+4. Créez le fichier `api/.env.local`, pour l'API :
+
+   ```dotenv
+   STRIPE_SECRET_KEY=sk_test_...
+   STRIPE_WEBHOOK_SECRET=whsec_...
+   ```
+
+5. Démarrez avec le relais :
+
+   ```bash
+   docker compose --profile stripe up -d
+   docker compose restart worker scheduler   # s'ils tournaient déjà : ils relisent les clés
+   ```
+
+Pour essayer, inscrivez-vous au « Concert de l'orchestre étudiant » (10 €) et payez avec la carte de test `4242 4242 4242 4242`, une date future et trois chiffres au choix.
+
+⚠️ Les clés vont **uniquement** dans `.env` et `api/.env.local`, ignorés par Git. Jamais dans `api/.env`, qui est suivi par Git.
+
 ### Windows
 
 - Activez le backend **WSL 2** dans Docker Desktop.
@@ -56,6 +91,7 @@ Sur cette branche, la base est un simple fichier SQLite géré par l'API : il n'
 ### Ports déjà utilisés ?
 
 Copiez `.env.example` en `.env` (à la racine) et changez les ports concernés.
+Si vous changez `FRONT_PORT` et que vous utilisez Stripe, ajoutez aussi `FRONT_URL=http://localhost:<port>` dans `api/.env.local` (adresse de retour après le paiement).
 
 ---
 
