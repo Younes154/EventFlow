@@ -14,6 +14,8 @@ Votre travail consiste à **intégrer des briques hétérogènes** (paiement, fi
 
 Comptes de démo : `user@eventflow.test` et `admin@eventflow.test`, mot de passe `password`.
 
+Ces adresses ne répondent que sur la machine qui lance Docker (ports liés à `127.0.0.1`) : les mots de passe ci-dessus sont ceux de développement, ils ne doivent pas être accessibles depuis le réseau.
+
 ---
 
 ## Démarrage

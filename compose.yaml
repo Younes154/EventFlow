@@ -3,6 +3,8 @@
 #   docker compose --profile stripe up   -> + Stripe CLI pour recevoir les webhooks (ticket 2)
 #
 # Ports modifiables via un fichier .env à la racine (voir .env.example) en cas de conflit.
+# Les ports ne sont ouverts que sur ce PC (127.0.0.1) : les mots de passe sont ceux de développement.
+# Sans ce préfixe, n'importe quel appareil du même réseau Wi-Fi pourrait lire la base et les mails.
 
 name: eventflow
 
@@ -16,7 +18,7 @@ services:
     volumes:
       - database_data:/var/lib/postgresql/data
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD", "pg_isready", "-d", "eventflow", "-U", "eventflow"]
       interval: 3s
@@ -29,7 +31,7 @@ services:
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq # les billets en attente survivent à « docker compose down »
     ports:
-      - "${RABBITMQ_UI_PORT:-15672}:15672" # interface web : guest / guest
+      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672" # interface web : guest / guest
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 5s
@@ -39,7 +41,7 @@ services:
   mailpit:
     image: axllent/mailpit:v1.21
     ports:
-      - "${MAILPIT_UI_PORT:-8025}:8025" # boîte mail de dev : tous les mails envoyés arrivent ici
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025" # boîte mail de dev : tous les mails envoyés arrivent ici
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: 1
       MP_SMTP_AUTH_ALLOW_INSECURE: 1
@@ -59,7 +61,7 @@ services:
       MAILER_DSN: "smtp://mailpit:1025"
       DEFAULT_URI: "http://localhost:${API_PORT:-8000}"
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
       database:
         condition: service_healthy
@@ -114,7 +116,7 @@ services:
         cmp -s package-lock.json node_modules/.installed-lock || (npm ci --no-audit --no-fund && cp package-lock.json node_modules/.installed-lock)
         exec npx ng serve --host 0.0.0.0 --poll 2000
     ports:
-      - "${FRONT_PORT:-4200}:4200"
+      - "127.0.0.1:${FRONT_PORT:-4200}:4200"
     depends_on:
       - api
 
