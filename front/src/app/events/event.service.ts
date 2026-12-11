@@ -61,6 +61,15 @@ export class EventService {
     return this.http.get(`/api/registrations/${registrationId}/ticket`, { responseType: 'blob' });
   }
 
+  /** Réservé à l'admin, l'API le vérifie. Le prix est en centimes. */
+  updatePrice(eventId: number, price: number): Observable<unknown> {
+    return this.http.patch(
+      `/api/events/${eventId}`,
+      { price },
+      { headers: { 'Content-Type': 'application/merge-patch+json' } },
+    );
+  }
+
   cancel(registrationId: number): Observable<unknown> {
     return this.http.delete(`/api/registrations/${registrationId}`);
   }

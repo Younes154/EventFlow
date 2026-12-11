@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { AuthService } from '../core/auth.service';
 import { EventList } from './event-list';
 
 const event = (id: number, remainingPlaces: number, price = 0) => ({
@@ -45,6 +46,59 @@ describe('EventList', () => {
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(EventList);
+  });
+
+  afterEach(() => localStorage.clear());
+
+  /** Connecte un admin : seul le contenu du token compte pour l'écran. */
+  function loginAsAdmin(): void {
+    const payload = { username: 'admin@eventflow.test', roles: ['ROLE_ADMIN'], exp: 4102444800 };
+    TestBed.inject(AuthService).login('admin@eventflow.test', 'password').subscribe();
+    http.expectOne('/api/login').flush({ token: `x.${btoa(JSON.stringify(payload))}.x` });
+  }
+
+  /** Ouvre le formulaire du prix, saisit un montant en euros et l'envoie. */
+  async function submitPrice(euros: string): Promise<void> {
+    button(cards()[0], 'Modifier le prix')!.click();
+    await fixture.whenStable();
+    cards()[0].querySelector('input')!.value = euros;
+    button(cards()[0], 'Enregistrer')!.click();
+  }
+
+  it('ne propose pas à un membre de modifier le prix', async () => {
+    await answerLoad([event(1, 3, 1000)], []);
+
+    expect(button(cards()[0], 'Modifier le prix')).toBeUndefined();
+  });
+
+  it("envoie à l'API le nouveau prix saisi par l'admin, en centimes", async () => {
+    loginAsAdmin();
+    await answerLoad([event(1, 3, 1000)], []);
+
+    await submitPrice('15.5');
+
+    const patch = http.expectOne({ method: 'PATCH', url: '/api/events/1' });
+    expect(patch.request.body).toEqual({ price: 1550 });
+    expect(patch.request.headers.get('Content-Type')).toBe('application/merge-patch+json');
+    patch.flush({});
+    await answerLoad([event(1, 3, 1550)], []);
+    expect(text(cards()[0])).toContain('15.50');
+    expect(cards()[0].querySelector('form')).toBeNull();
+  });
+
+  it.each([
+    [503, null, 'Stripe ne répond pas'],
+    [422, { violations: [{ message: 'Au moins 50 centimes.' }] }, 'Au moins 50 centimes.'],
+  ])('explique à l’admin pourquoi le prix n’a pas changé (%i)', async (status, body, message) => {
+    loginAsAdmin();
+    await answerLoad([event(1, 3, 1000)], []);
+
+    await submitPrice('0.2');
+    http.expectOne('/api/events/1').flush(body, { status, statusText: 'Refus' });
+    await answerLoad([event(1, 3, 1000)], []);
+
+    expect(cards()[0].querySelector('[role=alert]')?.textContent).toContain(message);
+    expect(cards()[0].querySelector('form')).not.toBeNull();
   });
 
   it('affiche les places restantes, « Complet » et « Inscrit »', async () => {
