@@ -4,6 +4,13 @@ framework:
         # (php bin/console messenger:failed:show / messenger:failed:retry)
         failure_transport: failed
 
+        buses:
+            messenger.bus.default:
+                middleware:
+                    # Un envoi qui échoue ferme l'EntityManager : on en rouvre un avant le message suivant.
+                    # Sans cela, `messenger:failed:retry` enverrait les billets suivants sans les marquer envoyés.
+                    - doctrine_ping_connection
+
         transports:
             # RabbitMQ avec Docker (voir compose.yaml), Doctrine en local sans Docker (voir .env)
             async:
