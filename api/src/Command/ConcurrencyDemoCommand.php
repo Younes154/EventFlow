@@ -3,6 +3,7 @@
 namespace App\Command;
 
 use App\Entity\Event;
+use App\Entity\Registration;
 use App\Entity\User;
 use App\Repository\RegistrationRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -21,6 +22,7 @@ final class ConcurrencyDemoCommand
     private const USERS = 20;
     private const PLACES = 3;
     private const EVENT = 'Démo de concurrence (temporaire)';
+    private const LOCATION = 'Nulle part';
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -62,7 +64,7 @@ final class ConcurrencyDemoCommand
     {
         $event = (new Event())
             ->setTitle(self::EVENT)
-            ->setLocation('Nulle part')
+            ->setLocation(self::LOCATION)
             ->setCapacity(self::PLACES)
             ->setStartsAt(new \DateTimeImmutable('+1 day'));
         $this->em->persist($event);
@@ -112,10 +114,14 @@ final class ConcurrencyDemoCommand
         return array_count_values(array_map(static fn ($request) => curl_getinfo($request, \CURLINFO_RESPONSE_CODE), $requests));
     }
 
-    /** Les inscriptions partent avec eux (ON DELETE CASCADE). */
-    private function deleteDemoData(): void
+    /** Ne supprime que les données de la démo, y compris les restes d'une démo interrompue. */
+    public function deleteDemoData(): void
     {
+        // Les inscriptions des utilisateurs de démo partent avec eux (ON DELETE CASCADE).
         $this->em->createQuery('DELETE '.User::class." u WHERE u.email LIKE 'demo-concurrency-%'")->execute();
-        $this->em->createQuery('DELETE '.Event::class.' e WHERE e.title = :title')->execute(['title' => self::EVENT]);
+        // Un vrai événement peut porter le même titre : celui de la démo a aussi son lieu, et aucun autre inscrit.
+        $this->em->createQuery('DELETE '.Event::class.' e WHERE e.title = :title AND e.location = :location'
+            .' AND NOT EXISTS (SELECT r.id FROM '.Registration::class.' r WHERE r.event = e)')
+            ->execute(['title' => self::EVENT, 'location' => self::LOCATION]);
     }
 }

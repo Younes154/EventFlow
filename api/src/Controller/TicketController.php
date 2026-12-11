@@ -6,8 +6,8 @@ use App\Entity\Registration;
 use App\Entity\User;
 use App\Ticket\TicketPdf;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -20,7 +20,8 @@ final class TicketController
     public function __invoke(Registration $registration, #[CurrentUser] User $user, TicketPdf $ticketPdf): Response
     {
         if ($registration->getUser()->getId() !== $user->getId()) {
-            throw new AccessDeniedHttpException('Ce billet n\'est pas le vôtre.');
+            // 404 et non 403 : on ne révèle pas que cette inscription existe.
+            throw new NotFoundHttpException('Billet introuvable.');
         }
         if (null === $registration->getTicketCode()) {
             throw new ConflictHttpException('Votre inscription n\'est pas encore confirmée.');

@@ -264,7 +264,7 @@ final class RegistrationTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(401);
 
         $this->createAuthenticatedClient('bob@eventflow.test')->request('GET', '/api/registrations/'.$confirmed->getId().'/ticket');
-        $this->assertResponseStatusCodeSame(403);
+        $this->assertResponseStatusCodeSame(404); // Comme s'il n'existait pas.
 
         $client = $this->createAuthenticatedClient('alice@eventflow.test');
         $this->assertStringStartsWith('%PDF', $client->request('GET', '/api/registrations/'.$confirmed->getId().'/ticket')->getContent());
