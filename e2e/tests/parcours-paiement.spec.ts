@@ -68,6 +68,18 @@ async function payByTestCard(page: Page): Promise<void> {
   await form.getByRole('textbox', { name: "Date d'expiration" }).fill('12 / 34');
   await form.getByRole('textbox', { name: 'Code de sécurité' }).fill('123');
   await form.getByRole('textbox', { name: 'Nom du titulaire' }).fill('Membre de test');
+
+  // Le formulaire change selon le pays du navigateur (la CI tourne aux États-Unis) : Stripe peut demander
+  // un code postal, et un téléphone si « Enregistrer mes informations » est coché. On évite les deux.
+  const country = form.getByRole('combobox', { name: 'Pays', exact: true });
+  if (await country.isVisible()) {
+    await country.selectOption('FR');
+  }
+  const saveCard = form.getByRole('checkbox', { name: 'Enregistrer mes informations' });
+  if (await saveCard.isVisible()) {
+    await saveCard.uncheck();
+  }
+
   await form.getByRole('button', { name: 'Payer', exact: true }).click();
 }
 
