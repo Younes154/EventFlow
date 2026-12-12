@@ -1,0 +1,11 @@
+{
+  "name": "eventflow-e2e",
+  "private": true,
+  "description": "Test de bout en bout : connexion, inscription, paiement Stripe (mode test), mail reçu.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}
