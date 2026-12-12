@@ -69,6 +69,7 @@ main {
 }
 
 input,
+textarea,
 button {
   font: inherit;
   padding: 0.5rem 0.75rem;
@@ -111,12 +112,47 @@ button:disabled {
   width: 8rem;
 }
 
+.description {
+  white-space: pre-line;
+}
+
+.create-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  max-width: 30rem;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #e3e5e8;
+  border-radius: 0.5rem;
+}
+
+.create-form h2,
+.create-form label,
+.create-form .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.create-form h2 {
+  font-size: 1.1rem;
+}
+
+.create-form input,
+.create-form textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
 .muted {
   color: #656d76;
   font-size: 0.9rem;
 }
 
 .notice {
+  overflow-wrap: anywhere;
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
   background: #e8e7fd;

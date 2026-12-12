@@ -71,6 +71,99 @@ describe('EventList', () => {
     expect(button(cards()[0], 'Modifier le prix')).toBeUndefined();
   });
 
+  /** Ouvre le formulaire de création, remplit les champs donnés et l'envoie. */
+  async function submitEvent(values: Record<string, string>): Promise<void> {
+    button(page(), 'Créer un événement')!.click();
+    await fixture.whenStable();
+    const form = page().querySelector<HTMLFormElement>('.create-form')!;
+    for (const [name, value] of Object.entries(values)) {
+      form.querySelector<HTMLInputElement>(`[name=${name}]`)!.value = value;
+    }
+    button(form, 'Créer')!.click();
+    await fixture.whenStable();
+  }
+
+  const concert = {
+    title: ' Concert ',
+    startsAt: '2030-06-15T20:30',
+    location: 'Amphi A',
+    capacity: '120',
+    price: '12.5',
+  };
+
+  it('ne propose pas à un membre de créer un événement', async () => {
+    await answerLoad([event(1, 3)], []);
+
+    expect(button(page(), 'Créer un événement')).toBeUndefined();
+  });
+
+  it("crée l'événement saisi par l'admin puis relit la liste", async () => {
+    loginAsAdmin();
+    await answerLoad([], []);
+
+    await submitEvent(concert);
+
+    const post = http.expectOne({ method: 'POST', url: '/api/events' });
+    expect(post.request.headers.get('Content-Type')).toBe('application/ld+json');
+    expect(post.request.body).toEqual({
+      title: 'Concert',
+      location: 'Amphi A',
+      startsAt: new Date('2030-06-15T20:30').toISOString(),
+      capacity: 120,
+      price: 1250,
+      description: null,
+    });
+    post.flush({});
+    await answerLoad([event(1, 3)], []);
+    expect(page().querySelector('.create-form')).toBeNull();
+    expect(page().querySelector('[role=status]')?.textContent).toContain('« Concert » a été créé.');
+    expect(cards().length).toBe(1);
+  });
+
+  it.each([
+    [{ startsAt: '2020-01-01T10:00' }, 'La date doit être dans le futur.'],
+    [{ title: '   ' }, 'Le titre et le lieu sont obligatoires.'],
+  ])('n’envoie rien à l’API si la saisie est refusée (%o)', async (wrong, message) => {
+    loginAsAdmin();
+    await answerLoad([], []);
+
+    await submitEvent({ ...concert, ...wrong });
+
+    http.expectNone('/api/events');
+    expect(page().querySelector('.create-form [role=alert]')?.textContent).toContain(message);
+  });
+
+  it('ne crée qu’un événement si le formulaire part deux fois de suite', async () => {
+    loginAsAdmin();
+    await answerLoad([], []);
+    await submitEvent({ ...concert, startsAt: '2020-01-01T10:00' });
+    page().querySelector<HTMLInputElement>('[name=startsAt]')!.value = concert.startsAt;
+
+    button(page(), 'Créer')!.click();
+    button(page(), 'Créer')!.click();
+
+    http.expectOne({ method: 'POST', url: '/api/events' });
+  });
+
+  it('garde la saisie et explique le refus de l’API', async () => {
+    loginAsAdmin();
+    await answerLoad([], []);
+
+    await submitEvent(concert);
+    http
+      .expectOne('/api/events')
+      .flush(
+        { violations: [{ message: 'Au moins 50 centimes.' }] },
+        { status: 422, statusText: 'Refus' },
+      );
+    await fixture.whenStable();
+
+    expect(page().querySelector('.create-form [role=alert]')?.textContent).toContain(
+      'Au moins 50 centimes.',
+    );
+    expect(page().querySelector<HTMLInputElement>('[name=location]')!.value).toBe('Amphi A');
+  });
+
   it("envoie à l'API le nouveau prix saisi par l'admin, en centimes", async () => {
     loginAsAdmin();
     await answerLoad([event(1, 3, 1000)], []);

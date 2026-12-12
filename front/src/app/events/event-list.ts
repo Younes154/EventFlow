@@ -17,11 +17,12 @@ import {
   tap,
 } from 'rxjs';
 import { AuthService } from '../core/auth.service';
+import { CreateEvent } from './create-event';
 import { EventItem, EventService, Registration } from './event.service';
 
 @Component({
   selector: 'app-event-list',
-  imports: [CurrencyPipe, DatePipe],
+  imports: [CreateEvent, CurrencyPipe, DatePipe],
   template: `
     <h1>Événements</h1>
 
@@ -50,6 +51,9 @@ import { EventItem, EventService, Registration } from './event.service';
         <p>Chargement…</p>
       }
     } @else {
+      @if (isAdmin()) {
+        <app-create-event (created)="retry()" />
+      }
       <ul class="cards">
         @for (event of visibleEvents(); track event.id) {
           @let registration = registrationFor(event);
@@ -58,6 +62,9 @@ import { EventItem, EventService, Registration } from './event.service';
             <h2>{{ event.title }}</h2>
             <p>{{ event.startsAt | date: 'EEEE d MMMM y, HH:mm' }} · {{ event.location }}</p>
             <p>{{ event.price === 0 ? 'Gratuit' : (event.price / 100 | currency: 'EUR') }}</p>
+            @if (event.description) {
+              <p class="description">{{ event.description }}</p>
+            }
             <p class="muted">
               @if (past) {
                 <span class="badge done">Terminé</span>

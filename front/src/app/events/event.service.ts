@@ -15,6 +15,9 @@ export interface EventItem {
   price: number;
 }
 
+/** Ce que l'admin saisit pour créer un événement. */
+export type NewEvent = Omit<EventItem, 'id' | 'remainingPlaces'>;
+
 /** Inscription de l'utilisateur connecté (voir api/src/Entity/Registration.php). */
 export interface Registration {
   id: number;
@@ -59,6 +62,13 @@ export class EventService {
   /** Billet PDF. Passe par HttpClient et non par un lien, car l'API attend le JWT. */
   ticket(registrationId: number): Observable<Blob> {
     return this.http.get(`/api/registrations/${registrationId}/ticket`, { responseType: 'blob' });
+  }
+
+  /** Réservé à l'admin, l'API le vérifie. */
+  create(event: NewEvent): Observable<unknown> {
+    return this.http.post('/api/events', event, {
+      headers: { 'Content-Type': 'application/ld+json' },
+    });
   }
 
   /** Réservé à l'admin, l'API le vérifie. Le prix est en centimes. */
