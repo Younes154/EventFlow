@@ -133,6 +133,20 @@ final class EventTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(422);
     }
 
+    #[TestWith([2000, 201])]
+    #[TestWith([2001, 422])]
+    public function testDescriptionLengthIsLimited(int $length, int $expectedStatus): void
+    {
+        $this->createUser('admin@eventflow.test', roles: ['ROLE_ADMIN']);
+
+        $this->createAuthenticatedClient('admin@eventflow.test')->request('POST', '/api/events', [
+            'json' => ['title' => 'Concert', 'location' => 'Amphi', 'capacity' => 5, 'startsAt' => '2030-01-01T20:00:00+01:00', 'description' => str_repeat('é', $length)],
+            'headers' => ['Content-Type' => 'application/ld+json'],
+        ]);
+
+        $this->assertResponseStatusCodeSame($expectedStatus);
+    }
+
     #[TestWith(['GET'])]
     #[TestWith(['PATCH'])]
     #[TestWith(['DELETE'])]

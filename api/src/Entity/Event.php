@@ -54,6 +54,8 @@ class Event
     private string $title = '';
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
+    // Affichée en entier dans la liste : sans limite, un seul texte l'étirerait pour tout le monde.
+    #[Assert\Length(max: 2000, maxMessage: 'La description ne doit pas dépasser {{ limit }} caractères.')]
     // Mêmes interdits, sauf la tabulation et les retours à la ligne.
     #[Assert\Regex(pattern: '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', match: false, message: 'Ce texte contient des caractères interdits.')]
     private ?string $description = null;
