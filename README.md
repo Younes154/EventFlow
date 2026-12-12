@@ -131,6 +131,7 @@ front/
   src/app/core/                   AuthService, intercepteur JWT, guard
   src/app/events/                 liste des événements
   src/app/login/                  page de connexion
+e2e/                              test de bout en bout (Playwright)
 docs/tickets/                     ce que vous devez construire
 .github/workflows/ci.yml          pipeline CI
 compose.yaml                      tous les services
@@ -239,12 +240,34 @@ Renvoyer deux fois le même événement est sans danger : un seul billet part.
 |---|---|---|
 | API | PHPUnit + `ApiTestCase` d'API Platform | SQLite jetable (`var/test.db`), recréée à chaque test |
 | Front | Vitest (via `ng test`) | appels HTTP simulés |
+| Bout en bout | [Playwright](e2e/) | la pile Docker démarrée, avec Stripe en mode test |
 
-La CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) lance trois jobs à chaque push :
+La CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) lance quatre jobs à chaque push sur `main` et à chaque pull request :
 
 1. **api** : style PHP, validation de la config Symfony et du mapping Doctrine, tests.
 2. **front** : ESLint + Prettier, tests, build de production.
 3. **smoke** : `docker compose up` sur une machine vierge, puis login, liste des événements, front et envoi d'un mail via RabbitMQ. **C'est exactement la démo finale.** Si ce job est vert, votre projet démarre depuis un clone propre.
+4. **e2e** : après `smoke`, le test de bout en bout ci-dessous. En cas d'échec, l'image de l'écran est jointe au résultat du job.
+
+### Test de bout en bout
+
+Un vrai navigateur suit le parcours d'un membre : connexion, inscription à un événement payant, paiement sur la page Stripe avec la carte de test, puis réception du billet PDF par mail (vérifiée dans Mailpit).
+
+Sur votre machine, il faut en plus [Node.js](https://nodejs.org/) 24 (la version de la CI), et la pile démarrée avec le paiement activé (voir [Paiement](#paiement-stripe-mode-test)) :
+
+```bash
+docker compose --profile stripe up -d
+cd e2e
+npm ci
+npx playwright install chromium
+npm test
+```
+
+Le test crée à chaque passage un événement `E2E <nombre>` et le paie : il reste ensuite dans votre base de développement.
+
+Si vous avez changé les ports, indiquez les adresses avant `npm test` : `FRONT_URL` (la même que dans l'API) et `MAILPIT_URL`. Par défaut : `http://localhost:4200` et `http://localhost:8025`.
+
+Pour la CI, ajoutez dans le dépôt GitHub (*Settings > Secrets and variables > Actions*) un secret `STRIPE_TEST_KEY` contenant une clé `sk_test_...`. Sans ce secret, le job **e2e** passe au vert **sans lancer le test**, avec un avertissement. Toute clé qui ne commence pas par `sk_test_` est refusée.
 
 ---
 
