@@ -123,7 +123,8 @@ services:
   # Ticket 2 : relaie les webhooks Stripe (mode test) vers l'API.
   # Nécessite STRIPE_API_KEY=sk_test_... dans le .env racine.
   stripe:
-    image: stripe/stripe-cli:latest
+    # Version figée (avec son empreinte) : ce conteneur reçoit la clé Stripe, on ne prend pas « latest » les yeux fermés.
+    image: stripe/stripe-cli:v1.55.20@sha256:467aa61ecadb987e8903e6c0be3c14a78d08ab2b65ee345f9d4be52d5975cf39
     profiles: [stripe]
     command: ["listen", "--events", "checkout.session.completed", "--forward-to", "http://api:8000/api/webhooks/stripe"]
     environment:

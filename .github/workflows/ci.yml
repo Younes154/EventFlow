@@ -1,7 +1,8 @@
-# Pipeline EventFlow : 3 jobs.
+# Pipeline EventFlow : 4 jobs.
 #   api   : lint PHP + config Symfony + tests PHPUnit (SQLite, aucun service requis)
 #   front : lint ESLint/Prettier + tests Vitest + build de production Angular
 #   smoke : "démo depuis un clone propre" -> docker compose up, puis on vérifie que tout répond
+#   e2e   : après smoke, un navigateur déroule connexion -> inscription -> paiement Stripe (test) -> mail reçu
 name: CI
 
 on:
@@ -116,4 +117,91 @@ jobs:
 
       - name: Arrêt
         if: always()
+        run: docker compose down -v
+
+  e2e:
+    name: Test de bout en bout (paiement Stripe)
+    runs-on: ubuntu-latest
+    needs: [smoke]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      # La clé elle-même n'est donnée qu'à l'étape qui en a besoin : ici on note seulement si elle existe.
+      HAS_STRIPE_KEY: ${{ secrets.STRIPE_TEST_KEY != '' }}
+      COMPOSE_PROFILES: stripe # ajoute le relais « stripe listen » à la stack
+    steps:
+      # Sans secret (copie du dépôt, fork) : on le dit clairement au lieu d'échouer.
+      - name: Clé Stripe absente
+        if: env.HAS_STRIPE_KEY != 'true'
+        run: echo "::warning title=Test de bout en bout non lancé::Le secret STRIPE_TEST_KEY n'est pas défini dans ce dépôt."
+
+      - uses: actions/checkout@v4
+        if: env.HAS_STRIPE_KEY == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        if: env.HAS_STRIPE_KEY == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Installation de Playwright
+        if: env.HAS_STRIPE_KEY == 'true'
+        working-directory: e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Clés Stripe de test
+        if: env.HAS_STRIPE_KEY == 'true'
+        env:
+          STRIPE_TEST_KEY: ${{ secrets.STRIPE_TEST_KEY }}
+        run: |
+          # Jamais de clé « live » ici : le test paierait pour de vrai.
+          if ! [[ "$STRIPE_TEST_KEY" =~ ^sk_test_[A-Za-z0-9]+$ ]]; then
+            echo "::error::STRIPE_TEST_KEY doit être une clé de TEST (sk_test_...), sur une seule ligne."
+            exit 1
+          fi
+          echo "STRIPE_API_KEY=$STRIPE_TEST_KEY" > .env
+          # Le secret qui signe les webhooks est donné par Stripe ; on le masque avant tout affichage.
+          WHSEC=$(docker compose run --rm --no-deps stripe listen --print-secret | grep -oE 'whsec_[A-Za-z0-9]+' | head -n 1)
+          if [ -z "$WHSEC" ]; then
+            echo "::error::Stripe n'a pas donné le secret des webhooks (clé refusée ou Stripe injoignable)."
+            exit 1
+          fi
+          echo "::add-mask::$WHSEC"
+          printf 'STRIPE_SECRET_KEY=%s\nSTRIPE_WEBHOOK_SECRET=%s\n' "$STRIPE_TEST_KEY" "$WHSEC" > api/.env.local
+
+      - name: Démarrage de la stack et du relais Stripe
+        if: env.HAS_STRIPE_KEY == 'true'
+        run: |
+          docker compose up -d --build --wait --wait-timeout 600
+          # Le relais et le front n'ont pas de healthcheck : on attend qu'ils soient prêts.
+          timeout 90 sh -c "until docker compose logs stripe | grep -q 'Ready!'; do sleep 2; done"
+          timeout 300 sh -c "until curl -fsS http://localhost:4200 | grep -q '<app-root>'; do sleep 2; done"
+
+      - name: Connexion, inscription, paiement, mail
+        if: env.HAS_STRIPE_KEY == 'true'
+        working-directory: e2e
+        run: npm test -- --reporter=list
+
+      - name: Captures d'écran en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-captures
+          path: e2e/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Logs en cas d'échec
+        if: failure()
+        # Deuxième protection, en plus du masquage de GitHub : aucune clé dans les logs affichés.
+        run: docker compose logs --tail 100 | sed -E 's/(whsec|sk_test|rk_test)_[A-Za-z0-9]+/\1_***/g'
+
+      - name: Arrêt
+        if: always() && env.HAS_STRIPE_KEY == 'true'
         run: docker compose down -v
